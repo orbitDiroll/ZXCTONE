@@ -1,0 +1,3302 @@
+import React from "react";
+import {
+  isDiscordActivity,
+  readyDiscordSdk,
+  discordSdk,
+} from "./discord";
+import "./App.css";
+
+/* =========================================
+   TYPES
+========================================= */
+
+type LocalTrack = {
+  id: string;
+  title: string;
+  artist: string;
+  color: string;
+  icon: string;
+  url: string;
+  blob: Blob;
+};
+
+type StoredTrack = {
+  id: string;
+  title: string;
+  artist: string;
+  color: string;
+  icon: string;
+  blob: Blob;
+};
+
+type Playlist = {
+  id: string;
+  name: string;
+  description?: string;
+  trackIds: string[];
+  cover: string;
+  coverImage?: string;
+};
+
+type RepeatMode = "off" | "all" | "one";
+
+/* =========================================
+   CONSTANTS
+========================================= */
+
+const DB_NAME = "MelodyMusicDB";
+const STORE_NAME = "tracks";
+
+const FAVORITES_KEY = "melody-favorites";
+const RECENT_KEY = "melody-recent";
+const PLAYLISTS_KEY = "melody-playlists";
+const VOLUME_KEY = "melody-volume";
+const LYRICS_KEY = "melody-lyrics";
+
+const PLAYLIST_COVERS = [
+  "cover-purple",
+  "cover-teal",
+  "cover-pink",
+  "cover-blue",
+  "cover-orange",
+  "cover-green",
+];
+
+/* =========================================
+   HELPERS
+========================================= */
+
+function shuffleArray<T>(array: T[]): T[] {
+  const result = [...array];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds)) return "0:00";
+
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = Math.floor(seconds % 60);
+
+  return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
+function readSavedList(key: string): string[] {
+  try {
+    const saved = localStorage.getItem(key);
+
+    if (!saved) return [];
+
+    const parsed: unknown = JSON.parse(saved);
+
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter(
+      (item): item is string => typeof item === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function readSavedLyrics(): Record<string, string> {
+  try {
+    const saved = localStorage.getItem(LYRICS_KEY);
+
+    if (!saved) return {};
+
+    const parsed: unknown = JSON.parse(saved);
+
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      return {};
+    }
+
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        ([, value]) => typeof value === "string"
+      )
+    );
+  } catch {
+    return {};
+  }
+}
+
+
+function readPlaylists(): Playlist[] {
+  try {
+    const saved = localStorage.getItem(PLAYLISTS_KEY);
+
+    if (!saved) return [];
+
+    const parsed: unknown = JSON.parse(saved);
+
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.flatMap((item): Playlist[] => {
+      if (
+        typeof item !== "object" ||
+        item === null ||
+        Array.isArray(item)
+      ) {
+        return [];
+      }
+
+      const playlist = item as Record<string, unknown>;
+
+      if (
+        typeof playlist.id !== "string" ||
+        typeof playlist.name !== "string" ||
+        !Array.isArray(playlist.trackIds)
+      ) {
+        return [];
+      }
+
+      return [{
+        id: playlist.id,
+        name: playlist.name,
+        description:
+          typeof playlist.description === "string"
+            ? playlist.description
+            : undefined,
+        trackIds: playlist.trackIds.filter(
+          (id): id is string => typeof id === "string"
+        ),
+        cover:
+          typeof playlist.cover === "string"
+            ? playlist.cover
+            : "cover-purple",
+        ...(typeof playlist.coverImage === "string"
+          ? { coverImage: playlist.coverImage }
+          : {}),
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/* =========================================
+   INDEXED DB
+========================================= */
+
+function openTrackDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+
+      if (!database.objectStoreNames.contains(STORE_NAME)) {
+        database.createObjectStore(STORE_NAME, {
+          keyPath: "id",
+        });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+
+    request.onerror = () => {
+      reject(
+        request.error ?? new Error("Ошибка базы данных")
+      );
+    };
+  });
+}
+
+async function saveTracks(records: StoredTrack[]): Promise<void> {
+  const database = await openTrackDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      STORE_NAME,
+      "readwrite"
+    );
+
+    const store = transaction.objectStore(STORE_NAME);
+
+    records.forEach((record) => {
+      store.put(record);
+    });
+
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error);
+    };
+
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+async function deleteStoredTrack(trackId: string): Promise<void> {
+  const database = await openTrackDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      STORE_NAME,
+      "readwrite"
+    );
+
+    const store = transaction.objectStore(STORE_NAME);
+    store.delete(trackId);
+
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error);
+    };
+
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+async function loadTracks(): Promise<StoredTrack[]> {
+  const database = await openTrackDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      STORE_NAME,
+      "readonly"
+    );
+
+    const request = transaction.objectStore(STORE_NAME).getAll();
+
+    request.onsuccess = () => {
+      resolve(request.result as StoredTrack[]);
+    };
+
+    request.onerror = () => {
+      reject(request.error);
+    };
+
+    transaction.oncomplete = () => {
+      database.close();
+    };
+
+    transaction.onerror = () => {
+      database.close();
+    };
+  });
+}
+
+/* =========================================
+   MAIN APP
+========================================= */
+
+function App() {
+    if (isDiscordActivity) {
+    return (
+      <div style={{ color: "white", background: "#222", padding: 20 }}>
+        ZXCTONE: Discord Activity загружена
+      </div>
+    );
+  }
+  console.log("ZXCTONE APP RENDERED");
+  if (isDiscordActivity) {
+  console.log("ZXCTONE: запущено внутри Discord");
+} else {
+  console.log("ZXCTONE: обычный браузер");
+}
+
+  React.useEffect(() => {
+    if (!isDiscordActivity || !discordSdk) {
+      console.info("Discord SDK: обычный режим браузера");
+      return;
+    }
+
+    async function setupDiscordAuth() {
+      try {
+  console.log("AUTH 1: начало авторизации");
+
+  await readyDiscordSdk();
+
+  console.log("AUTH 2: Discord SDK готов");
+
+        const { code } = await discordSdk!.commands.authorize({
+          client_id: import.meta.env.VITE_DISCORD_CLIENT_ID,
+          response_type: "code",
+          state: "",
+          prompt: "none",
+          scope: ["identify"],
+        });
+
+        const response = await fetch("/api/token", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ code }),
+        });
+
+        if (!response.ok) {
+          throw new Error("Ошибка обмена кода авторизации");
+        }
+
+        const data: { access_token?: string } =
+          await response.json();
+
+        if (!data.access_token) {
+          throw new Error("Discord не вернул токен");
+        }
+
+        await discordSdk!.commands.authenticate({
+          access_token: data.access_token,
+        });
+
+        console.info("Discord SDK: авторизация успешна");
+      } catch (error) {
+        console.error("Discord SDK: ошибка авторизации", error);
+      }
+    }
+
+    void setupDiscordAuth();
+  }, []);
+
+  /* ---------------------------------------
+     STATE
+  --------------------------------------- */
+const [lyricsLoading, setLyricsLoading] =
+  React.useState(false);
+const [playlistToDelete, setPlaylistToDelete] =
+  React.useState<string | null>(null);
+const [lyricsMessage, setLyricsMessage] =
+  React.useState("");
+  const [trackToDelete, setTrackToDelete] = React.useState<string | null>(null);
+
+  const [tracks, setTracks] = React.useState<LocalTrack[]>([]);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [activePage, setActivePage] = React.useState("home");
+  const [lyricsByTrack, setLyricsByTrack] =
+  React.useState<Record<string, string>>(
+    () => readSavedLyrics()
+  );
+
+const [isLyricsOpen, setIsLyricsOpen] =
+  React.useState(false);
+
+const [lyricsDraft, setLyricsDraft] =
+  React.useState("");
+
+  const [currentTrackId, setCurrentTrackId] =
+  React.useState<string | null>(null);
+
+  const [favorites, setFavorites] = React.useState<string[]>(
+    () => readSavedList(FAVORITES_KEY)
+  );
+
+  const [recentTrackIds, setRecentTrackIds] =
+    React.useState<string[]>(() => readSavedList(RECENT_KEY));
+
+  const [playlists, setPlaylists] = React.useState<Playlist[]>(
+    () => readPlaylists()
+  );
+
+  const [playbackQueue, setPlaybackQueue] =
+    React.useState<string[]>([]);
+
+    const [playbackHistory, setPlaybackHistory] =
+  React.useState<string[]>([]);
+
+  const [repeatSourceIds, setRepeatSourceIds] =
+    React.useState<string[]>([]);
+
+  const [isPlaying, setIsPlaying] = React.useState(false);
+
+  React.useEffect(() => {
+  for (let i = 0; i < 37; i++) {
+    const image = new Image();
+
+    image.src = `/zxc-cat-frames-png/frame_${String(i).padStart(3, "0")}.png`;
+  }
+}, []);
+
+  const [isShuffle, setIsShuffle] = React.useState(false);
+
+  const [equalizerBars, setEqualizerBars] = React.useState<number[]>(
+    Array(24).fill(3)
+  );
+  const [bassLevel, setBassLevel] = React.useState(0);
+
+  const audioContextRef = React.useRef<AudioContext | null>(null);
+
+  const analyserRef = React.useRef<AnalyserNode | null>(null);
+const objectUrlsRef = React.useRef<Set<string>>(new Set());
+  const sourceRef =
+    React.useRef<MediaElementAudioSourceNode | null>(null);
+    const audioCleanupTimerRef = React.useRef<number | null>(null);
+
+  const [repeatMode, setRepeatMode] =
+    React.useState<RepeatMode>("off");
+
+  const [progress, setProgress] = React.useState(0);
+  const [currentTime, setCurrentTime] = React.useState(0);
+  const lyricsContainerRef = React.useRef<HTMLDivElement>(null);
+
+  const [duration, setDuration] = React.useState(0);
+
+  const [isLoaded, setIsLoaded] = React.useState(false);
+  const filteredTracks = tracks.filter((track) => {
+  const query = searchQuery.trim().toLowerCase();
+
+  return (
+    track.title.toLowerCase().includes(query) ||
+    track.artist.toLowerCase().includes(query)
+  );
+});
+
+  /* ---------------------------------------
+   ZXC CAT ANIMATION
+--------------------------------------- */
+
+
+
+  /* ---------------------------------------
+   VOLUME
+--------------------------------------- */
+
+const [volume, setVolume] = React.useState(() => {
+  const saved = localStorage.getItem(VOLUME_KEY);
+  const parsed = saved === null ? 0.7 : Number(saved);
+
+  return Number.isFinite(parsed)
+    ? Math.max(0, Math.min(1, parsed))
+    : 0.7;
+});
+
+  /* ---------------------------------------
+     PLAYLIST MODAL STATE
+  --------------------------------------- */
+
+  const [playlistName, setPlaylistName] = React.useState("");
+  const [playlistDescription, setPlaylistDescription] =
+    React.useState("");
+
+  const [playlistCoverImage, setPlaylistCoverImage] =
+    React.useState("");
+
+  const [isPlaylistModalOpen, setIsPlaylistModalOpen] =
+    React.useState(false);
+
+const [editingPlaylistId, setEditingPlaylistId] =
+  React.useState<string | null>(null);
+
+  const [selectedPlaylistId, setSelectedPlaylistId] =
+    React.useState("");
+
+  /* ---------------------------------------
+     REFS
+  --------------------------------------- */
+
+  const audioRef = React.useRef<HTMLAudioElement>(null);
+  /* ---------------------------------------
+   AUDIO ANALYZER SETUP
+--------------------------------------- */
+
+React.useEffect(() => {
+  const audio = audioRef.current;
+
+  if (!audio || sourceRef.current) return;
+
+  try {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.8;
+
+    const source = context.createMediaElementSource(audio);
+
+    sourceRef.current = source;
+    audioContextRef.current = context;
+    analyserRef.current = analyser;
+
+    source.connect(analyser);
+    analyser.connect(context.destination);
+
+  } catch (error) {
+    console.error("Audio analyzer error:", error);
+  }
+}, []);
+
+React.useEffect(() => {
+  if (audioCleanupTimerRef.current !== null) {
+    window.clearTimeout(audioCleanupTimerRef.current);
+    audioCleanupTimerRef.current = null;
+  }
+
+  return () => {
+    audioCleanupTimerRef.current = window.setTimeout(() => {
+      const source = sourceRef.current;
+      const analyser = analyserRef.current;
+      const context = audioContextRef.current;
+
+      source?.disconnect();
+      analyser?.disconnect();
+
+      if (context && context.state !== "closed") {
+        void context.close().catch((error) => {
+          console.error("Не удалось закрыть AudioContext:", error);
+        });
+      }
+
+      audioContextRef.current = null;
+      analyserRef.current = null;
+      objectUrlsRef.current.forEach((url) => {
+  URL.revokeObjectURL(url);
+});
+
+objectUrlsRef.current.clear();
+    }, 0);
+  };
+}, []);
+
+
+/* ---------------------------------------
+   REAL AUDIO EQUALIZER
+--------------------------------------- */
+
+React.useEffect(() => {
+  let animationId = 0;
+  let lastUpdate = 0;
+
+  const animate = (timestamp: number) => {
+    const analyser = analyserRef.current;
+
+    if (!analyser || !isPlaying) {
+      setEqualizerBars(Array(24).fill(3));
+      return;
+    }
+
+    // Обновляем React-состояние не чаще 15 раз в секунду
+    if (timestamp - lastUpdate >= 66) {
+      lastUpdate = timestamp;
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      analyser.getByteFrequencyData(data);
+
+      const bass = data.slice(0, 5);
+      const averageBass =
+        bass.reduce((sum, value) => sum + value, 0) / bass.length;
+
+      setBassLevel(
+        Math.min(1, Math.max(0, averageBass / 180))
+      );
+
+      const bars = Array.from({ length: 24 }, (_, index) => {
+        const value = data[index * 2] || 0;
+        return Math.max(3, (value / 255) * 100);
+      });
+
+      setEqualizerBars(bars);
+    }
+
+    animationId = window.requestAnimationFrame(animate);
+  };
+
+  if (isPlaying) {
+    animationId = window.requestAnimationFrame(animate);
+  } else {
+    setEqualizerBars(Array(24).fill(3));
+  }
+
+  return () => {
+    window.cancelAnimationFrame(animationId);
+  };
+}, [isPlaying]);
+
+/* ---------------------------------------
+     DERIVED DATA
+  --------------------------------------- */
+
+const activeTrack = tracks.find(
+  (track) => track.id === currentTrackId
+);
+
+const currentLyrics = lyricsByTrack[activeTrack?.id ?? ""] || "";
+
+const syncedLines = parseSyncedLyrics(currentLyrics);
+
+const activeLyricIndex = syncedLines.findIndex(
+  (line, index) => {
+    const nextLine = syncedLines[index + 1];
+
+    return (
+      currentTime >= line.time &&
+      (!nextLine || currentTime < nextLine.time)
+    );
+  }
+);
+
+// АВТОПРОКРУТКА СТРОК ТЕКСТА
+React.useEffect(() => {
+  const activeLine = lyricsContainerRef.current?.querySelector(
+    ".synced-lyric.active"
+  );
+
+  activeLine?.scrollIntoView({
+    behavior: "smooth",
+    block: "center",
+  });
+}, [activeLyricIndex]);
+
+const favoriteTracks = tracks.filter((track) =>
+  favorites.includes(track.id)
+);
+
+const recentTracks = recentTrackIds
+  .map((id) => tracks.find((track) => track.id === id))
+  .filter((track): track is LocalTrack => Boolean(track));
+
+const upcomingTracks = playbackQueue
+  .map((id) => tracks.find((track) => track.id === id))
+  .filter((track): track is LocalTrack => Boolean(track));
+
+  /* ---------------------------------------
+     RESTORE MUSIC
+  --------------------------------------- */
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    async function restoreTracks() {
+      try {
+        const savedTracks = await loadTracks();
+
+        if (cancelled) return;
+
+        const restoredTracks: LocalTrack[] = savedTracks.map(
+  (track) => {
+    const url = URL.createObjectURL(track.blob);
+
+    objectUrlsRef.current.add(url);
+
+    return {
+      ...track,
+      url,
+    };
+  }
+);
+
+        setTracks(restoredTracks);
+      } catch (error) {
+        console.error("Не удалось загрузить музыку:", error);
+      } finally {
+        if (!cancelled) {
+          setIsLoaded(true);
+        }
+      }
+    }
+
+    restoreTracks();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /* ---------------------------------------
+     SAVE DATA
+  --------------------------------------- */
+
+  React.useEffect(() => {
+    localStorage.setItem(
+      FAVORITES_KEY,
+      JSON.stringify(favorites)
+    );
+  }, [favorites]);
+
+  React.useEffect(() => {
+    localStorage.setItem(
+      RECENT_KEY,
+      JSON.stringify(recentTrackIds)
+    );
+  }, [recentTrackIds]);
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(
+        PLAYLISTS_KEY,
+        JSON.stringify(playlists)
+      );
+    } catch (error) {
+      console.error("Не удалось сохранить плейлисты:", error);
+
+      alert(
+        "Не хватает места для сохранения обложек. Попробуй изображение меньшего размера."
+      );
+    }
+  }, [playlists]);
+
+  React.useEffect(() => {
+    localStorage.setItem(VOLUME_KEY, String(volume));
+
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
+  }, [volume]);
+
+  React.useEffect(() => {
+  localStorage.setItem(
+    LYRICS_KEY,
+    JSON.stringify(lyricsByTrack)
+  );
+}, [lyricsByTrack]);
+
+  /* ---------------------------------------
+     ADD MUSIC FILES
+  --------------------------------------- */
+
+  
+async function addFiles(files: FileList | null) {
+  if (!files) return;
+
+  const selectedFiles = Array.from(files).filter((file) =>
+    file.type.startsWith("audio/")
+  );
+
+  if (selectedFiles.length === 0) {
+    alert("Выбери аудиофайл.");
+    return;
+  }
+
+  const newRecords: StoredTrack[] = selectedFiles.map((file) => {
+    const fileName = file.name.replace(/\.[^/.]+$/, "");
+
+    const cleanName = fileName
+      .replace(/\s*\((pesni\.fm|zaycev\.net|muzofond\.fm)\)\s*$/i, "")
+      .trim();
+
+    const parts = cleanName.split(/\s+-\s+/, 2);
+    const hasArtist = parts.length === 2;
+
+    return {
+      id: crypto.randomUUID(),
+      title: hasArtist ? parts[1].trim() : cleanName,
+      artist: hasArtist ? parts[0].trim() : "Неизвестный исполнитель",
+      color: "violet",
+      icon: "♫",
+      blob: file,
+    };
+  });
+
+  try {
+    await saveTracks(newRecords);
+
+    const displayTracks: LocalTrack[] = newRecords.map((track) => {
+      const url = URL.createObjectURL(track.blob);
+      objectUrlsRef.current.add(url);
+
+      return {
+        ...track,
+        url,
+      };
+    });
+
+    setTracks((previous) => [
+      ...previous,
+      ...displayTracks,
+    ]);
+    // Автоматически ищем и сохраняем тексты новых треков
+void Promise.all(
+  displayTracks.map(async (track) => {
+    // Если текст уже сохранён, повторный поиск не нужен
+    if (lyricsByTrack[track.id]) return;
+
+    const lyrics = await searchLyrics(
+      track.title.trim(),
+      track.artist.trim()
+    );
+
+    if (lyrics) {
+      setLyricsByTrack((previous) => ({
+        ...previous,
+        [track.id]: lyrics,
+      }));
+
+      console.log(
+        `Текст автоматически сохранён: ${track.artist} — ${track.title}`
+      );
+    } else {
+      console.log(
+        `Текст не найден: ${track.artist} — ${track.title}`
+      );
+    }
+  })
+);
+  } catch (error) {
+    console.error("Ошибка сохранения музыки:", error);
+    alert("Не удалось сохранить музыку в браузере.");
+  }
+}
+
+  
+async function deleteTrack(trackId: string) {
+  try {
+    const trackToRemove = tracks.find(
+      (track) => track.id === trackId
+    );
+
+    if (!trackToRemove) return;
+
+    await deleteStoredTrack(trackId);
+
+    // Удаляем трек из библиотеки
+    setTracks((previous) =>
+      previous.filter((track) => track.id !== trackId)
+    );
+
+    // Удаляем из избранного
+    setFavorites((previous) =>
+      previous.filter((id) => id !== trackId)
+    );
+
+    // Удаляем из истории
+    setRecentTrackIds((previous) =>
+      previous.filter((id) => id !== trackId)
+    );
+
+    // Удаляем из всех плейлистов
+    setPlaylists((previous) =>
+      previous.map((playlist) => ({
+        ...playlist,
+        trackIds: playlist.trackIds.filter(
+          (id) => id !== trackId
+        ),
+      }))
+    );
+
+    // Удаляем из очереди
+    setPlaybackQueue((previous) =>
+      previous.filter((id) => id !== trackId)
+    );
+
+    // Удаляем из истории воспроизведения
+   setPlaybackHistory((previous) =>
+   previous.filter((id) => id !== trackId)
+    );
+
+    // Удаляем из источника повтора
+    setRepeatSourceIds((previous) =>
+      previous.filter((id) => id !== trackId)
+    );
+
+    // Если удаляемый трек сейчас играет
+    if (currentTrackId === trackId) {
+      stopPlayback();
+    }
+
+    // Освобождаем URL аудиофайла
+    URL.revokeObjectURL(trackToRemove.url);
+objectUrlsRef.current.delete(trackToRemove.url);
+
+  } catch (error) {
+    console.error("Ошибка удаления трека:", error);
+    alert("Не удалось удалить трек.");
+  }
+}
+  /* ---------------------------------------
+     FAVORITES
+  --------------------------------------- */
+
+  function toggleFavorite(id: string) {
+    setFavorites((previous) =>
+      previous.includes(id)
+        ? previous.filter((item) => item !== id)
+        : [...previous, id]
+    );
+  }
+
+  function openLyrics() {
+  if (!activeTrack) return;
+
+  setLyricsDraft(
+    lyricsByTrack[activeTrack.id] ?? ""
+  );
+
+  setIsLyricsOpen(true);
+}
+
+
+
+
+async function searchLyrics(
+  title: string,
+  artist: string
+): Promise<string | null> {
+  try {
+    const exactParams = new URLSearchParams({
+      track_name: title,
+      artist_name: artist,
+    });
+
+    const exactResponse = await fetch(
+      `/lrclib/api/get?${exactParams}`
+    );
+
+    if (exactResponse.ok) {
+      const exactResult = await exactResponse.json();
+      const exactLyrics =
+        exactResult.syncedLyrics || exactResult.plainLyrics;
+
+      if (exactLyrics) return exactLyrics;
+    }
+
+    let results: any[] = [];
+
+    const searchParams = new URLSearchParams({
+      track_name: title,
+      artist_name: artist,
+    });
+
+    const searchResponse = await fetch(
+      `/lrclib/api/search?${searchParams}`
+    );
+
+    if (searchResponse.ok) {
+      const data = await searchResponse.json();
+      if (Array.isArray(data)) results = data;
+    }
+
+    if (results.length === 0) {
+      const fallbackParams = new URLSearchParams({
+        q: `${title} ${artist}`,
+      });
+
+      const fallbackResponse = await fetch(
+        `/lrclib/api/search?${fallbackParams}`
+      );
+
+      if (fallbackResponse.ok) {
+        const data = await fallbackResponse.json();
+        if (Array.isArray(data)) results = data;
+      }
+    }
+
+    const candidate = results.find(
+      (item: any) => item.syncedLyrics || item.plainLyrics
+    );
+
+    if (!candidate) return null;
+
+    return candidate.syncedLyrics || candidate.plainLyrics;
+  } catch (error) {
+    console.error("Ошибка автоматического поиска текста:", error);
+    return null;
+  }
+}
+
+async function findLyrics() {
+  if (!activeTrack) return;
+
+  setLyricsLoading(true);
+  setLyricsMessage("Ищем текст песни...");
+
+  try {
+    const lyrics = await searchLyrics(
+      activeTrack.title.trim(),
+      activeTrack.artist.trim()
+    );
+
+    if (lyrics) {
+      setLyricsDraft(lyrics);
+      setLyricsMessage("Текст найден!");
+    } else {
+      setLyricsMessage("Текст песни не найден.");
+    }
+  } finally {
+    setLyricsLoading(false);
+  }
+}
+
+function saveLyrics() {
+  if (!activeTrack) return;
+
+  setLyricsByTrack((previous) => ({
+    ...previous,
+    [activeTrack.id]: lyricsDraft,
+  }));
+
+  setIsLyricsOpen(false);
+}
+  /* ---------------------------------------
+     RECENT HISTORY
+  --------------------------------------- */
+
+  function addToRecent(id: string) {
+    setRecentTrackIds((previous) =>
+      [id, ...previous.filter((item) => item !== id)].slice(0, 8)
+    );
+  }
+
+  /* ---------------------------------------
+     START TRACK
+  --------------------------------------- */
+
+ function startTrack(index: number, saveHistory = true) {
+  const track = tracks[index];
+
+  if (!track) return;
+
+  if (audioContextRef.current?.state === "suspended") {
+  audioContextRef.current.resume().catch((error) => {
+    console.error("Не удалось запустить AudioContext:", error);
+  });
+}
+
+  if (
+    saveHistory &&
+    currentTrackId &&
+    currentTrackId !== track.id
+  ) {
+    setPlaybackHistory((previous) => [
+      ...previous,
+      currentTrackId,
+    ]);
+  }
+
+  addToRecent(track.id);
+
+  setProgress(0);
+  setDuration(0);
+  setIsPlaying(true);
+
+  if (currentTrackId === track.id && audioRef.current) {
+    audioRef.current.currentTime = 0;
+
+    audioRef.current.play().catch(() => {
+      setIsPlaying(false);
+    });
+  } else {
+    setCurrentTrackId(track.id);
+  }
+}
+  /* ---------------------------------------
+     PLAY TRACK
+  --------------------------------------- */
+
+  function playTrack(index: number) {
+    const track = tracks[index];
+
+    if (!track) return;
+
+    const ids = tracks.map((item) => item.id);
+
+    const remaining = ids.filter(
+      (id) => id !== track.id
+    );
+
+    setRepeatSourceIds(ids);
+
+    setPlaybackQueue(
+      isShuffle ? shuffleArray(remaining) : remaining
+    );
+
+    startTrack(index);
+  }
+
+  /* ---------------------------------------
+     LOAD TRACK INTO AUDIO
+  --------------------------------------- */
+
+ React.useEffect(() => {
+  if (!currentTrackId) return;
+
+  const track = tracks.find(
+    (item) => item.id === currentTrackId
+  );
+
+  const audio = audioRef.current;
+
+  if (!track || !audio) return;
+
+  audio.src = track.url;
+  audio.volume = volume;
+
+  audio.load();
+
+  audio.play().catch((error) => {
+    console.error("Не удалось воспроизвести трек:", error);
+    setIsPlaying(false);
+  });
+}, [currentTrackId]);
+
+  /* ---------------------------------------
+     NEXT TRACK
+  --------------------------------------- */
+
+ 
+function nextTrack() {
+  if (tracks.length === 0) return;
+
+  const remaining = [...playbackQueue];
+
+  // Ищем следующий существующий трек в очереди
+  while (remaining.length > 0) {
+    const nextId = remaining.shift()!;
+
+    const nextIndex = tracks.findIndex(
+      (track) => track.id === nextId
+    );
+
+    if (nextIndex !== -1) {
+      setPlaybackQueue(remaining);
+      startTrack(nextIndex);
+      return;
+    }
+  }
+
+  // Если очередь закончилась и включён Repeat All
+  if (repeatMode === "all" && repeatSourceIds.length > 0) {
+    const validIds = repeatSourceIds.filter((id) =>
+      tracks.some((track) => track.id === id)
+    );
+
+    if (validIds.length > 0) {
+      const currentPosition = validIds.indexOf(currentTrackId ?? "");
+
+      let orderedIds: string[];
+
+      if (isShuffle) {
+        orderedIds = shuffleArray(
+          validIds.filter((id) => id !== currentTrackId)
+        );
+
+        // Если в источнике только один трек
+        if (orderedIds.length === 0) {
+          orderedIds = [currentTrackId ?? validIds[0]];
+        }
+      } else {
+        const nextPosition =
+          currentPosition === -1
+            ? 0
+            : (currentPosition + 1) % validIds.length;
+
+        const nextId = validIds[nextPosition];
+
+        orderedIds = [
+          ...validIds.slice(nextPosition + 1),
+          ...validIds.slice(0, nextPosition),
+        ];
+
+        const nextIndex = tracks.findIndex(
+          (track) => track.id === nextId
+        );
+
+        if (nextIndex !== -1) {
+          setPlaybackQueue(orderedIds);
+          startTrack(nextIndex);
+          return;
+        }
+      }
+
+      const [nextId, ...newQueue] = orderedIds;
+
+      const nextIndex = tracks.findIndex(
+        (track) => track.id === nextId
+      );
+
+      if (nextIndex !== -1) {
+        setPlaybackQueue(newQueue);
+        startTrack(nextIndex);
+        return;
+      }
+    }
+  }
+
+  setPlaybackQueue([]);
+  setIsPlaying(false);
+}
+
+
+  /* ---------------------------------------
+     PREVIOUS TRACK
+  --------------------------------------- */
+
+ 
+function previousTrack() {
+  const audio = audioRef.current;
+
+  if (audio && audio.currentTime > 3) {
+    audio.currentTime = 0;
+    return;
+  }
+
+  const history = [...playbackHistory];
+
+  while (history.length > 0) {
+    const previousId = history.pop()!;
+
+    const previousIndex = tracks.findIndex(
+      (track) => track.id === previousId
+    );
+
+    if (previousIndex !== -1) {
+      setPlaybackHistory(history);
+      startTrack(previousIndex, false);
+      return;
+    }
+  }
+
+  setPlaybackHistory([]);
+}
+
+
+  /* ---------------------------------------
+     PLAY / PAUSE
+  --------------------------------------- */
+
+  function togglePlay() {
+    const audio = audioRef.current;
+
+    if (!audio) return;
+
+    if (isPlaying) {
+      audio.pause();
+      return;
+    }
+
+    if (
+  currentTrackId &&
+  tracks.some((track) => track.id === currentTrackId)
+) {
+      if (audioContextRef.current?.state === "suspended") {
+  audioContextRef.current.resume();
+}
+      audio.play().catch(() => {
+        setIsPlaying(false);
+      });
+
+      return;
+    }
+
+    if (tracks.length > 0) {
+      playTrack(0);
+    }
+  }
+
+  /* ---------------------------------------
+     STOP
+  --------------------------------------- */
+
+  function stopPlayback() {
+    const audio = audioRef.current;
+
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.removeAttribute("src");
+      audio.load();
+    }
+
+    setIsPlaying(false);
+    setCurrentTrackId(null);
+    setProgress(0);
+    setDuration(0);
+    setPlaybackQueue([]);
+    setRepeatSourceIds([]);
+    setPlaybackHistory([]);
+  }
+
+  /* ---------------------------------------
+     SHUFFLE
+  --------------------------------------- */
+
+  function toggleShuffle() {
+    const nextShuffle = !isShuffle;
+
+    setIsShuffle(nextShuffle);
+
+    if (nextShuffle) {
+      setPlaybackQueue((previous) =>
+        shuffleArray(previous)
+      );
+    }
+  }
+
+  /* ---------------------------------------
+     REPEAT
+  --------------------------------------- */
+
+  function toggleRepeat() {
+    setRepeatMode((previous) => {
+      if (previous === "off") return "all";
+      if (previous === "all") return "one";
+
+      return "off";
+    });
+  }
+
+  /* ---------------------------------------
+     QUEUE
+  --------------------------------------- */
+
+  function addToPlaybackQueue(trackId: string) {
+    if (!tracks.some((track) => track.id === trackId)) {
+      return;
+    }
+
+    if (
+      playbackQueue.includes(trackId) ||
+      currentTrackId === trackId
+    ) {
+      alert("Этот трек уже находится в очереди.");
+      return;
+    }
+
+    setPlaybackQueue((previous) => [
+      ...previous,
+      trackId,
+    ]);
+  }
+
+  function removeFromPlaybackQueue(trackId: string) {
+    setPlaybackQueue((previous) =>
+      previous.filter((id) => id !== trackId)
+    );
+  }
+
+  function clearPlaybackQueue() {
+    setPlaybackQueue([]);
+  }
+
+  function moveQueueTrack(
+    index: number,
+    direction: -1 | 1
+  ) {
+    setPlaybackQueue((previous) => {
+      const nextIndex = index + direction;
+
+      if (
+        nextIndex < 0 ||
+        nextIndex >= previous.length
+      ) {
+        return previous;
+      }
+
+      const result = [...previous];
+
+      [result[index], result[nextIndex]] = [
+        result[nextIndex],
+        result[index],
+      ];
+
+      return result;
+    });
+  }
+
+  /* ---------------------------------------
+     SEEK
+  --------------------------------------- */
+
+  function seekTrack(value: number) {
+    setProgress(value);
+
+    if (audioRef.current) {
+      audioRef.current.currentTime = value;
+    }
+  }
+
+  /* ---------------------------------------
+     PLAYLIST COVER
+  --------------------------------------- */
+
+  function choosePlaylistCover(file: File | undefined) {
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      alert("Выбери изображение.");
+      return;
+    }
+
+    if (file.size > 500 * 1024) {
+      alert("Выбери изображение размером до 500 КБ.");
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setPlaylistCoverImage(reader.result);
+      }
+    };
+
+    reader.onerror = () => {
+      alert("Не удалось прочитать изображение.");
+    };
+
+    reader.readAsDataURL(file);
+  }
+
+/* ---------------------------------------
+   PLAYLIST MODAL
+--------------------------------------- */
+function openPlaylistModal() {
+  setEditingPlaylistId(null);
+  setPlaylistName("");
+  setPlaylistDescription("");
+  setPlaylistCoverImage("");
+  setIsPlaylistModalOpen(true);
+}
+
+function closePlaylistModal() {
+  setIsPlaylistModalOpen(false);
+  setPlaylistName("");
+  setPlaylistDescription("");
+  setPlaylistCoverImage("");
+}
+
+function editPlaylist(playlist: Playlist) {
+  setEditingPlaylistId(playlist.id);
+  setPlaylistName(playlist.name);
+  setPlaylistDescription(playlist.description ?? "");
+  setPlaylistCoverImage(playlist.coverImage ?? "");
+  setIsPlaylistModalOpen(true);
+}
+/* ---------------------------------------
+   CREATE PLAYLIST
+--------------------------------------- */
+
+function createPlaylist(
+  event: React.FormEvent<HTMLFormElement>
+) {
+  event.preventDefault();
+
+  const name = playlistName.trim();
+
+  if (!name) {
+    alert("Введи название плейлиста.");
+    return;
+  }
+
+  if (editingPlaylistId) {
+    setPlaylists((previous) =>
+      previous.map((playlist) =>
+        playlist.id === editingPlaylistId
+          ? {
+              ...playlist,
+              name,
+              description: playlistDescription.trim(),
+              ...(playlistCoverImage
+                ? { coverImage: playlistCoverImage }
+                : {}),
+            }
+          : playlist
+      )
+    );
+  } else {
+    const newPlaylist: Playlist = {
+      id: crypto.randomUUID(),
+      name,
+      description: playlistDescription.trim(),
+      trackIds: [],
+      cover:
+        PLAYLIST_COVERS[
+          playlists.length % PLAYLIST_COVERS.length
+        ] ?? "cover-purple",
+      ...(playlistCoverImage
+        ? { coverImage: playlistCoverImage }
+        : {}),
+    };
+
+    setPlaylists((previous) => [
+      ...previous,
+      newPlaylist,
+    ]);
+
+    setSelectedPlaylistId(newPlaylist.id);
+  }
+
+  setEditingPlaylistId(null);
+  closePlaylistModal();
+}
+  /* ---------------------------------------
+     ADD TRACK TO PLAYLIST
+  --------------------------------------- */
+
+  function addTrackToPlaylist(trackId: string) {
+    if (!selectedPlaylistId) {
+      alert("Сначала выбери плейлист.");
+      return;
+    }
+
+    const playlist = playlists.find(
+      (item) => item.id === selectedPlaylistId
+    );
+
+    if (!playlist) return;
+
+    if (playlist.trackIds.includes(trackId)) {
+      alert("Этот трек уже есть в плейлисте.");
+      return;
+    }
+
+    setPlaylists((previous) =>
+      previous.map((item) =>
+        item.id === selectedPlaylistId
+          ? {
+              ...item,
+              trackIds: [...item.trackIds, trackId],
+            }
+          : item
+      )
+    );
+  }
+
+  /* ---------------------------------------
+     REMOVE TRACK FROM PLAYLIST
+  --------------------------------------- */
+
+  function removeTrackFromPlaylist(
+    playlistId: string,
+    trackId: string
+  ) {
+    setPlaylists((previous) =>
+      previous.map((playlist) =>
+        playlist.id === playlistId
+          ? {
+              ...playlist,
+              trackIds: playlist.trackIds.filter(
+                (id) => id !== trackId
+              ),
+            }
+          : playlist
+      )
+    );
+  }
+
+/* ---------------------------------------
+   DELETE PLAYLIST
+--------------------------------------- */
+
+function deletePlaylist(playlistId: string) {
+  setPlaylistToDelete(playlistId);
+}
+
+function confirmDeletePlaylist() {
+  if (!playlistToDelete) return;
+
+  setPlaylists((previous) =>
+    previous.filter(
+      (playlist) => playlist.id !== playlistToDelete
+    )
+  );
+
+  if (selectedPlaylistId === playlistToDelete) {
+    setSelectedPlaylistId("");
+  }
+
+  setRepeatSourceIds([]);
+  setPlaybackQueue([]);
+  setPlaylistToDelete(null);
+}
+
+function cancelDeletePlaylist() {
+  setPlaylistToDelete(null);
+}
+  /* ---------------------------------------
+     PLAY PLAYLIST
+  --------------------------------------- */
+
+  function playPlaylist(playlist: Playlist) {
+    const validIds = playlist.trackIds.filter((id) =>
+      tracks.some((track) => track.id === id)
+    );
+
+    if (validIds.length === 0) {
+      alert("В этом плейлисте пока нет доступных треков.");
+      return;
+    }
+
+    const firstIndex = tracks.findIndex(
+      (track) => track.id === validIds[0]
+    );
+
+    const remaining = validIds.slice(1);
+
+    setRepeatSourceIds(validIds);
+
+    setPlaybackQueue(
+      isShuffle
+        ? shuffleArray(remaining)
+        : remaining
+    );
+
+    startTrack(firstIndex);
+  }
+
+  /* =========================================
+     RENDER
+  ========================================= */
+
+  return (
+    <div
+  className="app player-background"
+  style={{
+    ["--bass-level" as any]: bassLevel,
+  }}
+>
+
+      {/* SIDEBAR */}
+
+      <aside className="sidebar">
+
+        <a className="logo" href="#home">
+          <span className="logo-icon">猫</span>
+
+          <span>
+            zxc<span className="logo-light">tone.</span>
+          </span>
+        </a>
+
+        <div className="menu-label">
+          НАВИГАЦИЯ
+        </div>
+
+       <nav>
+  <button
+    className={`nav-item ${activePage === "home" ? "active" : ""}`}
+    onClick={() => setActivePage("home")}
+  >
+    <span>⌂</span>
+    <span>Главная</span>
+  </button>
+
+  <button
+    className={`nav-item ${activePage === "music" ? "active" : ""}`}
+    onClick={() => setActivePage("music")}
+  >
+    <span>♫</span>
+    <span>Библиотека</span>
+  </button>
+
+  <button
+    className={`nav-item ${activePage === "playlists" ? "active" : ""}`}
+    onClick={() => setActivePage("playlists")}
+  >
+    <span>▤</span>
+    <span>Плейлисты</span>
+  </button>
+
+  <button
+    className={`nav-item ${activePage === "queue" ? "active" : ""}`}
+    onClick={() => setActivePage("queue")}
+  >
+    <span>☷</span>
+    <span>Очередь</span>
+  </button>
+</nav>
+
+<div className="menu-label collection-label">
+  МОЯ КОЛЛЕКЦИЯ
+</div>
+
+<nav>
+  <button
+    className={`nav-item ${activePage === "favorites" ? "active" : ""}`}
+    onClick={() => setActivePage("favorites")}
+  >
+    <span>♡</span>
+    <span>Избранное</span>
+  </button>
+
+  <button
+    className={`nav-item ${activePage === "recent" ? "active" : ""}`}
+    onClick={() => setActivePage("recent")}
+  >
+    <span>◷</span>
+    <span>История</span>
+  </button>
+</nav>
+
+        <div className="sidebar-library">
+          <div className="sidebar-library-heading">
+            <span>МОЯ МУЗЫКА</span>
+            <span>{tracks.length}</span>
+          </div>
+
+          {tracks.slice(0, 4).map((track) => {
+            const index = tracks.findIndex(
+              (item) => item.id === track.id
+            );
+
+            return (
+              <button
+                className="sidebar-track"
+                type="button"
+                key={track.id}
+                onClick={() => playTrack(index)}
+              >
+                <span className="sidebar-track-icon">
+                  ♫
+                </span>
+
+                <span>{track.title}</span>
+              </button>
+            );
+          })}
+
+          {tracks.length === 0 && (
+            <p className="sidebar-empty">
+              Пока пусто
+            </p>
+          )}
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="profile-avatar">Z</div>
+
+          <div className="profile-info">
+            <strong>ZxcTone</strong>
+            <small>Music space</small>
+          </div>
+
+          <span className="settings">⚙</span>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT */}
+
+      <main className="main-content">
+<input
+              id="music-files"
+              type="file"
+              accept="audio/*"
+              multiple
+              hidden
+              onChange={(event) => {
+                addFiles(event.target.files);
+                event.target.value = "";
+              }}
+            />
+        {/* TOPBAR */}
+
+        <header className="topbar">
+          <div className="greeting">
+            <span className="status-dot" />
+            YOUR PERSONAL MUSIC SPACE
+          </div>
+
+          <div className="top-actions">
+            <span className="library-counter">
+              {tracks.length} TRACKS
+            </span>
+
+            <span className="top-avatar">Z</span>
+          </div>
+        </header>
+{activePage === "home" && (
+  <div key={activePage} className="page-content">
+        {/* HERO */}
+
+        <section className="hero" id="home">
+          <div className="hero-content">
+            <span className="eyebrow">
+              <span className="status-dot" />
+              WELCOME TO ZXCTONE
+            </span>
+
+            <h1>
+              Твой звук.
+              <br />
+              Твои правила.
+            </h1>
+
+            <p>
+              Собирай любимую музыку, создавай плейлисты
+              <br />
+              и погружайся в собственную атмосферу.
+            </p>
+
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById("music-files")
+                  ?.click()
+              }
+            >
+              <span>＋</span> Добавить музыку
+            </button>
+          </div>
+
+          <div className="hero-art">
+            <div className="art-orbit orbit-one" />
+            <div className="art-orbit orbit-two" />
+
+            <div className="art-disc">
+              <span>猫</span>
+            </div>
+
+            <div className="art-glow" />
+
+            <span className="hero-art-label">
+              ZXCTONE / 001
+            </span>
+          </div>
+             </section>
+
+        {/* NOW PLAYING */}
+        <div className="equalizer">
+  {equalizerBars.map((height, index) => (
+    <div
+      key={index}
+      className="equalizer-bar"
+      style={{ height: `${height}%` }}
+    />
+  ))}
+</div>
+
+<section className="now-playing-card">
+ <div className={`now-playing-cover zxc-cat-wrap ${isPlaying ? "cat-playing" : "cat-paused"}`}>
+  <div className="zxc-cat" role="img" aria-label="ZXC Cat" />
+</div>
+
+          <div className="now-playing-details">
+            <span className="section-kicker">
+              NOW PLAYING
+            </span>
+
+            <h2>
+              {activeTrack?.title ??
+                "Пока ничего не играет"}
+            </h2>
+
+            <p>
+              {activeTrack?.artist ??
+                "Выбери трек из своей библиотеки"}
+            </p>
+
+{activeTrack && (
+  <div className="now-playing-lyrics">
+    {syncedLines.length > 0 ? (
+      <div
+  className="lyrics-track"
+  style={{
+    transform: `translateY(${
+  activeLyricIndex >= 0
+    ? 36 - activeLyricIndex * 36
+    : 36
+}px)`,
+  }}
+>
+        {syncedLines.map((line, index) => (
+          <div
+            key={`${line.time}-${index}`}
+            className={
+              index === activeLyricIndex
+                ? "now-playing-lyric current"
+                : "now-playing-lyric"
+            }
+          >
+            {line.text}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <p className="now-playing-lyric waiting">
+        Синхронизированный текст пока недоступен
+      </p>
+    )}
+  </div>
+)}
+
+            {activeTrack && (
+              <span className="now-playing-status">
+                {isPlaying
+                  ? "● Сейчас играет"
+                  : "Ⅱ На паузе"}
+              </span>
+            )}
+          </div>
+
+          <div
+            className={`now-playing-equalizer ${
+              isPlaying ? "playing" : ""
+            }`}
+          >
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+        </section>
+
+        {/* STATISTICS */}
+
+        <section className="dashboard-stats">
+          <div className="stat-card">
+            <div className="stat-icon">♫</div>
+
+            <div>
+              <strong>{tracks.length}</strong>
+              <span>Всего треков</span>
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div className="stat-icon">▤</div>
+
+            <div>
+              <strong>{playlists.length}</strong>
+              <span>Плейлистов</span>
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div className="stat-icon">♡</div>
+
+            <div>
+              <strong>{favoriteTracks.length}</strong>
+              <span>В избранном</span>
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div className="stat-icon">◷</div>
+
+            <div>
+              <strong>{recentTracks.length}</strong>
+              <span>Недавно слушал</span>
+            </div>
+          </div>
+        </section>
+
+        {/* QUICK ACTIONS */}
+
+        <section className="quick-actions">
+          <div>
+            <span className="section-kicker">
+              QUICK ACCESS
+            </span>
+
+            <h2>Твоя музыка под рукой</h2>
+          </div>
+
+          <div className="quick-actions-grid">
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById("music-files")
+                  ?.click()
+              }
+            >
+              <span>＋</span>
+              <strong>Добавить музыку</strong>
+              <small>Загрузить аудиофайлы</small>
+            </button>
+
+            <button
+              type="button"
+             onClick={() => setActivePage("favorites")}
+            >
+              <span>♡</span>
+              <strong>Избранное</strong>
+              <small>Любимые композиции</small>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActivePage("playlists")}
+            >
+              <span>▤</span>
+              <strong>Плейлисты</strong>
+              <small>Твои музыкальные подборки</small>
+            </button>
+          </div>
+               </section>
+        </div>
+)}
+        {/* RECENT TRACKS */}
+
+        {activePage === "recent" && (
+  <section className="section" id="recent">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">
+                LISTENING HISTORY
+              </span>
+
+              <h2>Недавно прослушано</h2>
+            </div>
+
+            <span className="text-button">
+              {recentTracks.length} треков
+            </span>
+          </div>
+
+          {recentTracks.length === 0 ? (
+            <p className="empty-message">
+              Здесь появятся треки, которые ты будешь слушать.
+            </p>
+          ) : (
+            <div className="recent-grid">
+              {recentTracks.map((track) => {
+                const index = tracks.findIndex(
+                  (item) => item.id === track.id
+                );
+
+                return (
+                  <article
+                    className="recent-card"
+                    key={track.id}
+                    onClick={() => {
+                      if (index !== -1) {
+                        playTrack(index);
+                      }
+                    }}
+                  >
+                    <div
+                      className={`recent-cover ${track.color}`}
+                    >
+                      {track.icon}
+                      <span className="recent-play">
+                        ▶
+                      </span>
+                    </div>
+
+                    <div className="recent-info">
+                      <strong>{track.title}</strong>
+                      <span>{track.artist}</span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+)}
+        {/* MUSIC LIBRARY */}
+
+        {activePage === "music" && (
+          <section className="section" id="music">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">
+                YOUR COLLECTION
+              </span>
+
+              <h2>Моя музыка</h2>
+            </div>
+
+            <label
+              htmlFor="music-files"
+              className="text-button add-files-label"
+            >
+              ＋ Добавить файлы
+            </label>
+
+          </div>
+
+<input
+  type="text"
+  className="music-search"
+  placeholder="Поиск по названию или исполнителю..."
+  value={searchQuery}
+  onChange={(event) => setSearchQuery(event.target.value)}
+/>
+
+          <div className="track-grid">
+            {!isLoaded ? (
+              <p className="empty-message">
+                Загружаем музыку...
+              </p>
+            ) : tracks.length === 0 ? (
+              <div className="empty-library">
+                <span>♫</span>
+                <h3>Твоя библиотека пока пуста</h3>
+
+                <p>
+                  Добавь аудиофайлы, чтобы начать слушать музыку.
+                </p>
+
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById("music-files")
+                      ?.click()
+                  }
+                >
+                  ＋ Загрузить музыку
+                </button>
+              </div>
+                        ) : filteredTracks.length === 0 ? (
+              <p className="empty-message">
+                Ничего не найдено. Попробуй изменить запрос.
+              </p>
+            ) : (
+              filteredTracks.map((track) => {
+  const index = tracks.findIndex(
+    (item) => item.id === track.id
+  );
+
+  return (
+                <article
+                  className={`track-card ${
+                    activeTrack?.id === track.id
+                      ? "playing"
+                      : ""
+                  }`}
+                  key={track.id}
+                  onClick={() => playTrack(index)}
+                >
+                  <div
+                    className={`track-cover ${track.color}`}
+                  >
+                    <span>{track.icon}</span>
+
+                    <button
+                      type="button"
+                      className="cover-play"
+                      aria-label="Воспроизвести"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        playTrack(index);
+                      }}
+                    >
+                      ▶
+                    </button>
+                  </div>
+
+                  <div className="track-info">
+                    <strong>{track.title}</strong>
+                    <span>{track.artist}</span>
+                  </div>
+
+                  <div className="track-actions">
+                    <button
+                      type="button"
+                      className={`favorite-button ${
+                        favorites.includes(track.id)
+                          ? "active"
+                          : ""
+                      }`}
+                      title="Избранное"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleFavorite(track.id);
+                      }}
+                    >
+                      {favorites.includes(track.id)
+                        ? "♥"
+                        : "♡"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="favorite-button"
+                      title="Добавить в плейлист"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        addTrackToPlaylist(track.id);
+                      }}
+                    >
+                      ＋
+                    </button>
+
+                    <button
+                      type="button"
+                      className="favorite-button"
+                      title="Добавить в очередь"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        addToPlaybackQueue(track.id);
+                      }}
+                    >
+                      ☷
+                    </button>
+                  </div>
+
+                    <button
+  type="button"
+  className="favorite-button"
+  title="Удалить трек"
+  onClick={(event) => {
+    event.stopPropagation();
+    setTrackToDelete(track.id);
+  }}
+>
+  🗑
+</button>
+
+                  <span className="track-number">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                </article>
+              );
+              })
+            )}
+          </div>
+                  </section>
+                  )}
+
+        {/* PLAYLISTS */}
+
+        {activePage === "playlists" && (
+        <section className="section" id="playlists">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">
+                YOUR MIXES
+              </span>
+
+              <h2>Плейлисты</h2>
+            </div>
+
+            <span className="text-button">
+              {playlists.length} подборок
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={openPlaylistModal}
+          >
+            ＋ Создать плейлист
+          </button>
+
+          {playlists.length > 0 && (
+            <div className="playlist-selector">
+              <label htmlFor="playlist-select">
+                Плейлист для добавления треков
+              </label>
+
+              <select
+                id="playlist-select"
+                value={selectedPlaylistId}
+                onChange={(event) =>
+                  setSelectedPlaylistId(event.target.value)
+                }
+              >
+                <option value="">
+                  Выбрать плейлист
+                </option>
+
+                {playlists.map((playlist) => (
+                  <option
+                    key={playlist.id}
+                    value={playlist.id}
+                  >
+                    {playlist.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {playlists.length === 0 ? (
+            <p className="empty-message">
+              Создай свой первый плейлист.
+            </p>
+          ) : (
+            <div className="playlist-list">
+              {playlists.map((playlist) => {
+                const playlistTracks = playlist.trackIds
+                  .map((id) =>
+                    tracks.find((track) => track.id === id)
+                  )
+                  .filter(
+                    (track): track is LocalTrack =>
+                      Boolean(track)
+                  );
+
+                return (
+                  <article
+                    className="playlist-card"
+                    key={playlist.id}
+                  >
+                    <div className="playlist-header">
+                      <div
+                        className={`playlist-art ${
+                          playlist.cover || "cover-purple"
+                        }`}
+                      >
+                        {playlist.coverImage ? (
+                          <img
+                            src={playlist.coverImage}
+                            alt={`Обложка ${playlist.name}`}
+                          />
+                        ) : (
+                          <>
+                            <span>♫</span>
+                            <div className="playlist-art-circle" />
+                            <div className="playlist-art-circle second" />
+                          </>
+                        )}
+                      </div>
+
+                      <div className="playlist-title">
+                        <h3>{playlist.name}</h3>
+
+                        {playlist.description && (
+                          <p>{playlist.description}</p>
+                        )}
+
+                        <span>
+                          {playlistTracks.length} треков
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() =>
+                          playPlaylist(playlist)
+                        }
+                        disabled={playlistTracks.length === 0}
+                      >
+                        ▶ Слушать
+                      </button>
+                      
+                        <button
+  type="button"
+  className="playlist-edit"
+  title="Редактировать плейлист"
+  onClick={() => editPlaylist(playlist)}
+>
+  ✎
+</button>
+
+                      <button
+                        type="button"
+                        className="playlist-delete"
+                        title="Удалить плейлист"
+                        onClick={() =>
+                          deletePlaylist(playlist.id)
+                        }
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {playlistTracks.length === 0 ? (
+                      <p className="empty-message">
+                        Добавь треки кнопкой ＋ в библиотеке.
+                      </p>
+                    ) : (
+                      <div className="playlist-tracks">
+                        {playlistTracks.map((track, index) => {
+                          const trackIndex = tracks.findIndex(
+                            (item) => item.id === track.id
+                          );
+
+                          return (
+                            <div
+                              className="playlist-track"
+                              key={track.id}
+                            >
+                              <span className="playlist-track-number">
+                                {String(index + 1).padStart(2, "0")}
+                              </span>
+
+                              <button
+                                type="button"
+                                className="playlist-track-name"
+                                onClick={() => {
+                                  const position =
+                                    playlist.trackIds.indexOf(
+                                      track.id
+                                    );
+
+                                  const remainingIds =
+                                    playlist.trackIds.slice(
+                                      position + 1
+                                    );
+
+                                  setRepeatSourceIds(
+                                    playlist.trackIds
+                                  );
+
+                                  setPlaybackQueue(
+                                    isShuffle
+                                      ? shuffleArray(remainingIds)
+                                      : remainingIds
+                                  );
+
+                                  startTrack(trackIndex);
+                                }}
+                              >
+                                <strong>{track.title}</strong>
+                                <small>{track.artist}</small>
+                              </button>
+
+                              <button
+                                type="button"
+                                className="playlist-remove"
+                                title="Убрать из плейлиста"
+                                onClick={() =>
+                                  removeTrackFromPlaylist(
+                                    playlist.id,
+                                    track.id
+                                  )
+                                }
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        )}
+        {/* QUEUE */}
+        {activePage === "queue" && (
+        <section className="section" id="queue">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">
+                UP NEXT
+              </span>
+
+              <h2>Очередь воспроизведения</h2>
+            </div>
+
+            <button
+              type="button"
+              className="text-button"
+              onClick={clearPlaybackQueue}
+              disabled={playbackQueue.length === 0}
+            >
+              Очистить
+            </button>
+          </div>
+
+          {upcomingTracks.length === 0 ? (
+            <p className="empty-message">
+              Очередь пуста. Добавь треки кнопкой ☷.
+            </p>
+          ) : (
+            <div className="playlist-tracks">
+              {playbackQueue.map((id, index) => {
+                const track = tracks.find(
+                  (item) => item.id === id
+                );
+
+                if (!track) return null;
+
+                return (
+                  <div
+                    className="playlist-track"
+                    key={`${id}-${index}`}
+                  >
+                    <span className="playlist-track-number">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="playlist-track-name"
+                      onClick={() => {
+                        const nextQueue =
+                          playbackQueue.slice(index + 1);
+
+                        const trackIndex = tracks.findIndex(
+                          (item) => item.id === id
+                        );
+
+                        setPlaybackQueue(nextQueue);
+                        startTrack(trackIndex);
+                      }}
+                    >
+                      <strong>{track.title}</strong>
+                      <small>{track.artist}</small>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="queue-move"
+                      disabled={index === 0}
+                      title="Переместить выше"
+                      onClick={() =>
+                        moveQueueTrack(index, -1)
+                      }
+                    >
+                      ↑
+                    </button>
+
+                    <button
+                      type="button"
+                      className="queue-move"
+                      disabled={
+                        index === playbackQueue.length - 1
+                      }
+                      title="Переместить ниже"
+                      onClick={() =>
+                        moveQueueTrack(index, 1)
+                      }
+                    >
+                      ↓
+                    </button>
+
+                    <button
+                      type="button"
+                      className="playlist-remove"
+                      title="Убрать из очереди"
+                      onClick={() =>
+                        removeFromPlaybackQueue(id)
+                      }
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        )}
+        {/* FAVORITES */}
+        {activePage === "favorites" && (
+        <section className="section" id="favorites">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">
+                YOUR FAVORITES
+              </span>
+
+              <h2>Избранное</h2>
+            </div>
+
+            <span className="text-button">
+              {favoriteTracks.length} треков
+            </span>
+          </div>
+
+          <div className="track-grid">
+            {favoriteTracks.length === 0 ? (
+              <p className="empty-message">
+                Здесь появятся песни, которые ты добавишь в избранное.
+              </p>
+            ) : (
+              favoriteTracks.map((track) => {
+                const index = tracks.findIndex(
+                  (item) => item.id === track.id
+                );
+
+                return (
+                  <article
+                    className="track-card"
+                    key={`favorite-${track.id}`}
+                    onClick={() => {
+                      if (index !== -1) {
+                        playTrack(index);
+                      }
+                    }}
+                  >
+                    <div
+                      className={`track-cover ${track.color}`}
+                    >
+                      <span>{track.icon}</span>
+
+                      <button
+                        type="button"
+                        className="cover-play"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          playTrack(index);
+                        }}
+                      >
+                        ▶
+                      </button>
+                    </div>
+
+                    <div className="track-info">
+                      <strong>{track.title}</strong>
+                      <span>{track.artist}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="favorite-button active"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleFavorite(track.id);
+                      }}
+                    >
+                      ♥
+                    </button>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </section>
+        )}
+
+        {/* MUSIC SOURCES */}
+
+        <section className="section source-section">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">
+                MUSIC SOURCES
+              </span>
+
+              <h2>Источники музыки</h2>
+            </div>
+          </div>
+
+          <div className="source-grid">
+            <button
+              type="button"
+              className="source-card"
+              onClick={() =>
+                document
+                  .getElementById("music-files")
+                  ?.click()
+              }
+            >
+              <span className="source-icon">♫</span>
+
+              <span className="source-card-info">
+                <strong>Мои файлы</strong>
+                <small>
+                  Локальная музыкальная коллекция
+                </small>
+              </span>
+
+              <span>→</span>
+            </button>
+          </div>
+
+          <p className="source-note">
+            Сейчас доступны аудиофайлы, загруженные в библиотеку.
+          </p>
+                </section>
+
+        {/* PAGE FOOTER */}
+
+        <footer className="page-footer">
+          <span>ZXCTONE</span>
+          <span>YOUR MUSIC. YOUR SPACE.</span>
+        </footer>
+      </main>
+
+      {/* PLAYLIST MODAL */}
+
+      {isPlaylistModalOpen && (
+        <div
+          className="playlist-modal-overlay"
+          onClick={closePlaylistModal}
+        >
+          <form
+            className="playlist-modal"
+            onSubmit={createPlaylist}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="playlist-modal-header">
+              <div>
+                <span className="section-kicker">
+                  YOUR COLLECTION
+                </span>
+
+                <h2>
+  {editingPlaylistId
+    ? "Редактировать плейлист"
+    : "Новый плейлист"}
+</h2>
+              </div>
+
+              <button
+                type="button"
+                className="playlist-modal-close"
+                onClick={closePlaylistModal}
+                aria-label="Закрыть"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="playlist-modal-cover-row">
+              <label
+                htmlFor="playlist-cover-upload"
+                className="playlist-modal-cover"
+                title="Добавить обложку"
+              >
+                {playlistCoverImage ? (
+                  <img
+                    src={playlistCoverImage}
+                    alt="Предпросмотр обложки"
+                  />
+                ) : (
+                  <span className="playlist-modal-cover-placeholder">
+                    <strong>＋</strong>
+                    <small>Добавить обложку</small>
+                  </span>
+                )}
+              </label>
+
+              <div className="playlist-modal-cover-info">
+                <strong>Обложка плейлиста</strong>
+
+                <span>
+                  Нажми на квадрат, чтобы выбрать изображение.
+                </span>
+
+                <small>JPG, PNG или WEBP · до 500 КБ</small>
+
+                {playlistCoverImage && (
+                  <button
+                    type="button"
+                    className="playlist-cover-remove"
+                    onClick={() =>
+                      setPlaylistCoverImage("")
+                    }
+                  >
+                    Удалить обложку
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <input
+              id="playlist-cover-upload"
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                choosePlaylistCover(
+                  event.target.files?.[0]
+                );
+
+                event.target.value = "";
+              }}
+            />
+
+            <label className="playlist-modal-label">
+              Название
+
+              <input
+                className="playlist-modal-input"
+                type="text"
+                placeholder="Например, любимые треки"
+                value={playlistName}
+                onChange={(event) =>
+                  setPlaylistName(event.target.value)
+                }
+                maxLength={40}
+                autoFocus
+                required
+              />
+            </label>
+
+            <label className="playlist-modal-label">
+              Описание
+
+              <textarea
+                className="playlist-modal-textarea"
+                placeholder="Расскажи, какая музыка собрана в этом плейлисте..."
+                value={playlistDescription}
+                onChange={(event) =>
+                  setPlaylistDescription(event.target.value)
+                }
+                maxLength={200}
+                rows={4}
+              />
+            </label>
+
+            <div className="playlist-modal-footer">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={closePlaylistModal}
+              >
+                Отмена
+              </button>
+
+              <button
+                type="submit"
+                className="primary-button"
+              >
+              {editingPlaylistId
+  ? "Сохранить изменения"
+  : "Создать плейлист"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* DELETE PLAYLIST MODAL */}
+
+      {playlistToDelete && (
+        <div
+          className="delete-modal-overlay"
+          onClick={cancelDeletePlaylist}
+        >
+          <div
+            className="delete-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="delete-modal-icon">!</div>
+
+            <span className="section-kicker">
+              DELETE PLAYLIST
+            </span>
+
+            <h2>Удалить плейлист?</h2>
+
+            <p>
+              Плейлист будет удалён. Это действие нельзя отменить.
+            </p>
+
+            <div className="delete-modal-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={cancelDeletePlaylist}
+              >
+                Отмена
+              </button>
+
+              <button
+                type="button"
+                className="delete-confirm-button"
+                onClick={confirmDeletePlaylist}
+              >
+                Удалить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE TRACK MODAL */}
+
+      {trackToDelete && (
+        <div
+          className="delete-modal-overlay"
+          onClick={() => setTrackToDelete(null)}
+        >
+          <div
+            className="delete-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="delete-modal-icon">!</div>
+
+            <span className="section-kicker">
+              DELETE TRACK
+            </span>
+
+            <h2>Удалить трек?</h2>
+
+            <p>
+              Ты действительно хочешь удалить
+              «{tracks.find((track) => track.id === trackToDelete)?.title}»?
+              Это действие нельзя отменить.
+            </p>
+
+            <div className="delete-modal-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setTrackToDelete(null)}
+              >
+                Отмена
+              </button>
+
+              <button
+                type="button"
+                className="delete-confirm-button"
+                onClick={async () => {
+  if (trackToDelete !== null) {
+    await deleteTrack(trackToDelete);
+  }
+
+  setTrackToDelete(null);
+}}
+              >
+                Удалить
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+{/* LYRICS MODAL */}
+
+{isLyricsOpen && activeTrack && (
+  <div
+    className="playlist-modal-overlay"
+    onClick={() => setIsLyricsOpen(false)}
+  >
+    <div
+      className="playlist-modal lyrics-modal"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <div className="playlist-modal-header">
+        <div>
+          <span className="section-kicker">
+            LYRICS
+          </span>
+
+          <h2>{activeTrack?.title ?? ""}</h2>
+<p>{activeTrack?.artist ?? ""}</p>
+        </div>
+
+        <button
+          type="button"
+          className="playlist-modal-close"
+          onClick={() => setIsLyricsOpen(false)}
+        >
+          ✕
+        </button>
+      </div>
+
+<button
+  type="button"
+  className="secondary-button"
+  onClick={findLyrics}
+  disabled={lyricsLoading}
+>
+  {lyricsLoading ? "Ищу..." : "Найти текст автоматически"}
+</button>
+
+{lyricsMessage && (
+  <p>{lyricsMessage}</p>
+)}
+
+      <div className="synced-lyrics">
+  {syncedLines.length > 0 ? (
+    syncedLines.map((line, index) => (
+      <p
+        key={`${line.time}-${index}`}
+        className={
+          index === activeLyricIndex
+            ? "synced-lyric active"
+            : "synced-lyric"
+        }
+      >
+        {line.text}
+      </p>
+    ))
+  ) : (
+    <textarea
+      className="playlist-modal-textarea lyrics-textarea"
+      placeholder="Вставь сюда текст песни..."
+      value={lyricsDraft}
+      onChange={(event) => setLyricsDraft(event.target.value)}
+      rows={12}
+    />
+  )}
+</div>
+
+      <div className="playlist-modal-footer">
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => setIsLyricsOpen(false)}
+        >
+          Закрыть
+        </button>
+
+        <button
+          type="button"
+          className="primary-button"
+          onClick={saveLyrics}
+        >
+          Сохранить текст
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+      {/* PLAYER */}
+
+      <footer className="player">
+        <div className="now-playing">
+          <div
+            className={`mini-cover ${
+              activeTrack?.color ?? ""
+            }`}
+          >
+            {activeTrack?.icon ?? "猫"}
+          </div>
+
+          <div className="now-playing-info">
+            <strong>
+              {activeTrack?.title ??
+                "Ничего не воспроизводится"}
+            </strong>
+
+            <small>
+              {activeTrack?.artist ??
+                "Выбери трек из своей библиотеки"}
+            </small>
+          </div>
+
+          <button
+            type="button"
+            className={`like ${
+              activeTrack &&
+              favorites.includes(activeTrack?.id ?? "")
+                ? "active"
+                : ""
+            }`}
+            disabled={!activeTrack}
+            onClick={() => {
+              if (activeTrack) {
+                toggleFavorite(activeTrack.id);
+              }
+            }}
+            title="Избранное"
+          >
+            {activeTrack &&
+            favorites.includes(activeTrack?.id ?? "")
+              ? "♥"
+              : "♡"}
+          </button>
+        </div>
+
+        {/* PLAYER CONTROLS */}
+
+        <div className="player-controls">
+          <div className="control-buttons">
+            <button
+              type="button"
+              className={
+                isShuffle ? "control-active" : ""
+              }
+              title="Перемешивание"
+              onClick={toggleShuffle}
+            >
+              ⇄
+            </button>
+
+            <button
+              type="button"
+              title="Предыдущий трек"
+              onClick={previousTrack}
+            >
+              |◀
+            </button>
+
+            <button
+              type="button"
+              className="play-button"
+              onClick={togglePlay}
+              disabled={tracks.length === 0}
+            >
+              {isPlaying ? "Ⅱ" : "▶"}
+            </button>
+
+            <button
+              type="button"
+              title="Следующий трек"
+              onClick={nextTrack}
+            >
+              ▶|
+            </button>
+
+            <button
+              type="button"
+              className={
+                repeatMode !== "off"
+                  ? "control-active"
+                  : ""
+              }
+              title={
+                repeatMode === "off"
+                  ? "Повтор выключен"
+                  : repeatMode === "all"
+                  ? "Повтор очереди"
+                  : "Повтор одного трека"
+              }
+              onClick={toggleRepeat}
+            >
+              {repeatMode === "one" ? "↻¹" : "↻"}
+            </button>
+          <button
+             type="button"
+             title="Текст песни"
+             disabled={!activeTrack}
+             onClick={openLyrics}
+          >
+              Lyrics
+            </button>
+            <button
+              type="button"
+              title="Остановить"
+              onClick={stopPlayback}
+            >
+              ■
+            </button>
+          </div>
+
+          {/* PROGRESS */}
+
+          <div className="progress">
+            <span>{formatTime(progress)}</span>
+
+            <input
+              className="seek-slider"
+              type="range"
+              min="0"
+              max={duration || 0}
+              step="0.1"
+              value={Math.min(progress, duration || 0)}
+              disabled={!duration}
+              onChange={(event) =>
+                seekTrack(Number(event.target.value))
+              }
+            />
+
+            <span>{formatTime(duration)}</span>
+          </div>
+        </div>
+
+        {/* VOLUME */}
+
+        <div className="volume">
+          <span>♫</span>
+
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={volume}
+            onChange={(event) =>
+              setVolume(Number(event.target.value))
+            }
+          />
+
+          <span className="volume-value">
+            {Math.round(volume * 100)}%
+          </span>
+        </div>
+      </footer>
+
+      {/* AUDIO ELEMENT */}
+
+      <audio
+        ref={audioRef}
+        onEnded={() => {
+          if (repeatMode === "one") {
+            const audio = audioRef.current;
+
+            if (audio) {
+              audio.currentTime = 0;
+
+              audio.play().catch(() => {
+                setIsPlaying(false);
+              });
+            }
+
+            return;
+          }
+
+          nextTrack();
+        }}
+        onPause={() => setIsPlaying(false)}
+        onPlay={() => setIsPlaying(true)}
+        onTimeUpdate={() => {
+          const audio = audioRef.current;
+
+          if (audio) {
+  setProgress(audio.currentTime);
+  setCurrentTime(audio.currentTime);
+  setDuration(audio.duration || 0);
+}
+        }}
+        onLoadedMetadata={() => {
+          const audio = audioRef.current;
+
+          if (audio) {
+            setDuration(audio.duration);
+          }
+        }}
+        onError={() => {
+  const audio = audioRef.current;
+
+  setIsPlaying(false);
+
+  if (audio?.error) {
+    console.error(
+      "Ошибка воспроизведения аудио:",
+      audio.error.message
+    );
+
+    alert(
+      "Не удалось воспроизвести аудиофайл. Возможно, файл повреждён или имеет неподдерживаемый формат."
+    );
+  }
+}}
+      />
+    </div>
+  );
+}
+
+
+type LyricLine = {
+  time: number;
+  text: string;
+};
+
+function parseSyncedLyrics(lyrics: string): LyricLine[] {
+  return lyrics
+    .split("\n")
+    .flatMap((line) => {
+      const match = line.match(
+        /^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/
+      );
+
+      if (!match) return [];
+
+      const minutes = Number(match[1]);
+      const seconds = Number(match[2]);
+      const fraction = match[3] || "0";
+
+      const milliseconds = Number(
+        fraction.padEnd(3, "0")
+      );
+
+      return [{
+        time:
+          minutes * 60 +
+          seconds +
+          milliseconds / 1000,
+        text: match[4].trim(),
+      }];
+    })
+    .sort((a, b) => a.time - b.time);
+}
+
+
+export default App;

@@ -1,0 +1,655 @@
+
+import path from "node:path";
+import dotenv from "dotenv";
+import { spawn, type ChildProcess } from "node:child_process";
+import ffmpegStatic from "ffmpeg-static";
+
+import {
+  joinVoiceChannel,
+  getVoiceConnection,
+  createAudioPlayer,
+  createAudioResource,
+  NoSubscriberBehavior,
+  StreamType,
+  AudioPlayerStatus,
+  entersState,
+  VoiceConnectionStatus,
+} from "@discordjs/voice";
+
+import {
+  Client,
+  GatewayIntentBits,
+  Events,
+  type Guild,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+} from "discord.js";
+
+import {
+  addToQueue,
+  getQueue,
+  getNextTrack,
+} from "./music/queue.js";
+import { searchYouTube } from "./music/youtube.js";
+import { startUploadServer } from "./upload-server.js";
+
+dotenv.config({
+  path: path.resolve(process.cwd(), "../../.env"),
+});
+
+const token = process.env.DISCORD_TOKEN;
+
+if (!token) {
+  throw new Error("Не найден DISCORD_TOKEN в .env");
+}
+
+const ffmpegExecutable =
+  typeof ffmpegStatic === "string" ? ffmpegStatic : "";
+
+if (!ffmpegExecutable) {
+  throw new Error("FFmpeg не найден!");
+}
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildVoiceStates,
+  ],
+});
+
+type GuildAudioState = {
+  player: ReturnType<typeof createAudioPlayer>;
+  ffmpeg: ChildProcess | null;
+  volume: number;
+  repeat: "off" | "all" | "one";
+  currentTrack: {
+    title: string;
+    requestedBy: string;
+  } | null;
+  resource: ReturnType<typeof createAudioResource> | null;
+};
+
+const audioStates = new Map<string, GuildAudioState>();
+const searchResults = new Map<
+  string,
+  Awaited<ReturnType<typeof searchYouTube>>
+>();
+
+function getAudioState(guildId: string): GuildAudioState {
+  let state = audioStates.get(guildId);
+
+  if (!state) {
+    const player = createAudioPlayer({
+      behaviors: {
+        noSubscriber: NoSubscriberBehavior.Pause,
+      },
+    });
+
+    state = {
+  player,
+  ffmpeg: null,
+  volume: 0.5,
+  repeat: "off",
+  currentTrack: null,
+  resource: null,
+};
+
+    player.on(AudioPlayerStatus.Idle, () => {
+      console.log(`Трек закончился на сервере ${guildId}`);
+
+      if (state!.ffmpeg && !state!.ffmpeg.killed) {
+        state!.ffmpeg.kill();
+      }
+
+      state!.ffmpeg = null;
+      state!.resource = null;
+state!.currentTrack = null;
+
+      startNextTrack(guildId);
+    });
+
+    player.on("error", (error) => {
+      console.error("Ошибка аудиоплеера:", error);
+    });
+
+    audioStates.set(guildId, state);
+  }
+
+  return state;
+}
+
+function startNextTrack(guildId: string) {
+  const state = audioStates.get(guildId);
+
+  if (!state) return;
+
+  const track = getNextTrack(guildId);
+
+  if (!track) {
+    console.log(`Очередь на сервере ${guildId} закончилась.`);
+    return;
+  }
+
+  const connection = getVoiceConnection(guildId);
+
+  if (!connection) {
+    console.log("Бот не подключён к голосовому каналу.");
+    return;
+  }
+
+  const audioFile = path.resolve(
+    process.cwd(),
+    "music",
+    "test.mp3"
+  );
+
+  console.log(`Запускаю тестовый файл для: ${track.title}`);
+
+  const ffmpeg = spawn(
+    ffmpegExecutable,
+    [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      audioFile,
+      "-f",
+      "s16le",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "pipe:1",
+    ],
+    {
+      stdio: ["ignore", "pipe", "ignore"],
+    }
+  );
+
+  state.ffmpeg = ffmpeg;
+
+  ffmpeg.on("error", (error) => {
+    console.error("Ошибка FFmpeg:", error);
+    state.player.stop(true);
+  });
+
+  if (!ffmpeg.stdout) {
+    console.error("Не удалось получить аудиопоток FFmpeg.");
+    ffmpeg.kill();
+    state.ffmpeg = null;
+    return;
+  }
+
+  const resource = createAudioResource(ffmpeg.stdout, {
+  inputType: StreamType.Raw,
+  inlineVolume: true,
+});
+
+resource.volume?.setVolume(state.volume);
+
+state.resource = resource;
+state.currentTrack = track;
+
+connection.subscribe(state.player);
+state.player.play(resource);
+}
+
+function pausePlayback(guildId: string) {
+  return audioStates.get(guildId)?.player.pause() ?? false;
+}
+
+function resumePlayback(guildId: string) {
+  return audioStates.get(guildId)?.player.unpause() ?? false;
+}
+
+function skipPlayback(guildId: string) {
+  const state = audioStates.get(guildId);
+
+  if (!state || state.player.state.status === AudioPlayerStatus.Idle) {
+    return false;
+  }
+
+  return state.player.stop(true);
+}
+
+function setPlaybackVolume(guildId: string, volume: number) {
+  const state = audioStates.get(guildId);
+
+  if (!state) return false;
+
+  const safeVolume = Math.max(0, Math.min(1, volume));
+
+  state.volume = safeVolume;
+  state.resource?.volume?.setVolume(safeVolume);
+
+  return true;
+}
+
+function createMusicPanel() {
+  const embed = new EmbedBuilder()
+    .setColor(0x1DB954)
+    .setTitle("🎵 ZXCTONE — Музыкальный плеер")
+    .setDescription(
+      "Управление воспроизведением музыки через Discord."
+    )
+    .addFields(
+      {
+        name: "🎧 Статус",
+        value: "Плеер готов",
+        inline: true,
+      },
+      {
+        name: "🔊 Громкость",
+        value: "50%",
+        inline: true,
+      }
+    );
+
+  const row = new ActionRowBuilder<ButtonBuilder>()
+    .addComponents(
+      new ButtonBuilder()
+        .setCustomId("music_pause")
+        .setEmoji("⏸️")
+        .setLabel("Пауза")
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId("music_resume")
+        .setEmoji("▶️")
+        .setLabel("Продолжить")
+        .setStyle(ButtonStyle.Success),
+
+      new ButtonBuilder()
+        .setCustomId("music_skip")
+        .setEmoji("⏭️")
+        .setLabel("Пропустить")
+        .setStyle(ButtonStyle.Primary)
+    );
+
+  const volumeRow = new ActionRowBuilder<ButtonBuilder>()
+    .addComponents(
+      new ButtonBuilder()
+        .setCustomId("music_volume_down")
+        .setEmoji("🔉")
+        .setLabel("-10%")
+        .setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder()
+        .setCustomId("music_volume_up")
+        .setEmoji("🔊")
+        .setLabel("+10%")
+        .setStyle(ButtonStyle.Secondary)
+    );
+
+  return {
+    embeds: [embed],
+    components: [row, volumeRow],
+  };
+}
+
+async function connectToVoiceChannel(
+  guild: Guild,
+  guildId: string,
+  userId: string
+) {
+  const member = await guild.members.fetch(userId);
+  const voiceChannel = member.voice.channel;
+
+  if (!voiceChannel) {
+    throw new Error("Сначала зайди в голосовой канал!");
+  }
+
+  let connection = getVoiceConnection(guildId);
+
+  if (
+    connection &&
+    connection.joinConfig.channelId !== voiceChannel.id
+  ) {
+    connection.destroy();
+    connection = undefined;
+  }
+
+  if (!connection) {
+    connection = joinVoiceChannel({
+      channelId: voiceChannel.id,
+      guildId,
+      adapterCreator: guild.voiceAdapterCreator,
+      selfDeaf: true,
+    });
+
+    connection.on("stateChange", (oldState, newState) => {
+      console.log(
+        "Состояние подключения:",
+        oldState.status,
+        "->",
+        newState.status
+      );
+    });
+  }
+
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+  } catch {
+    connection.destroy();
+    throw new Error(
+      "Discord не смог подключить бота к голосовому каналу за 20 секунд."
+    );
+  }
+
+  const state = getAudioState(guildId);
+  connection.subscribe(state.player);
+
+  return state;
+}
+
+
+client.once(Events.ClientReady, (readyClient) => {
+  console.log(`🎵 ${readyClient.user.tag} успешно запущен!`);
+});
+
+client.on(Events.InteractionCreate, async (interaction) => {
+    if (interaction.isButton()) {
+    const guildId = interaction.guildId;
+    const match = interaction.customId.match(
+  /^select_track_(\d+)_(\d+)$/
+);
+
+if (match) {
+  const [, userId, indexText] = match;
+
+  if (interaction.user.id !== userId) {
+    await interaction.reply({
+      content: "Эти кнопки принадлежат другому пользователю.",
+      ephemeral: true,
+    });
+    return;
+  }
+
+  const results = searchResults.get(userId);
+  const index = Number(indexText);
+  const track = results?.[index];
+
+  if (!track) {
+    await interaction.reply({
+      content: "Результат поиска больше недоступен. Выполни поиск заново.",
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (!interaction.guildId) {
+  await interaction.reply({
+    content: "Эта кнопка работает только на сервере.",
+    ephemeral: true,
+  });
+  return;
+}
+
+const wasIdle =
+  audioStates.get(interaction.guildId)?.player.state.status ===
+  AudioPlayerStatus.Idle;
+
+const position = addToQueue(interaction.guildId, {
+  title: track.title,
+  requestedBy: interaction.user.username,
+});
+
+if (wasIdle) {
+  startNextTrack(interaction.guildId);
+}
+
+await interaction.reply({
+  content:
+    `🎵 **Добавлено в очередь!**\n` +
+    `Название: ${track.title}\n` +
+    `Канал: ${track.channel}\n` +
+    `Позиция в очереди: ${position}`,
+  ephemeral: true,
+});
+
+return;
+}
+
+    if (!guildId) {
+      await interaction.reply({
+        content: "Эта кнопка работает только на сервере.",
+        ephemeral: true,
+      });
+      return;
+    }
+
+    await interaction.deferUpdate();
+
+    switch (interaction.customId) {
+      case "music_pause":
+        pausePlayback(guildId);
+        break;
+
+      case "music_resume":
+        resumePlayback(guildId);
+        break;
+
+      case "music_skip":
+        skipPlayback(guildId);
+        break;
+
+      case "music_volume_down": {
+        const state = audioStates.get(guildId);
+        if (state) {
+          setPlaybackVolume(guildId, state.volume - 0.1);
+        }
+        break;
+      }
+
+      case "music_volume_up": {
+        const state = audioStates.get(guildId);
+        if (state) {
+          setPlaybackVolume(guildId, state.volume + 0.1);
+        }
+        break;
+      }
+    }
+
+    const state = audioStates.get(guildId);
+
+    if (state) {
+      const status =
+        state.player.state.status === AudioPlayerStatus.Playing
+          ? "▶️ Играет"
+          : state.player.state.status === AudioPlayerStatus.Paused
+            ? "⏸️ На паузе"
+            : "⏹️ Остановлен";
+
+      const panel = createMusicPanel();
+
+      panel.embeds[0] = EmbedBuilder.from(panel.embeds[0]).setFields(
+        {
+          name: "🎧 Статус",
+          value: status,
+          inline: true,
+        },
+        {
+          name: "🔊 Громкость",
+          value: `${Math.round(state.volume * 100)}%`,
+          inline: true,
+        }
+      );
+
+      await interaction.message.edit(panel);
+    }
+
+    return;
+  }
+  if (!interaction.isChatInputCommand()) return;
+
+  if (interaction.commandName === "ping") {
+    await interaction.reply("🎵 Melody Music на связи!");
+    return;
+  }
+
+ if (interaction.commandName === "join") {
+  if (!interaction.guild || !interaction.guildId) return;
+
+  await interaction.deferReply();
+
+  try {
+    await connectToVoiceChannel(
+      interaction.guild,
+      interaction.guildId,
+      interaction.user.id
+    );
+
+    await interaction.editReply(
+      "Бот подключился к голосовому каналу!"
+    );
+  } catch (error) {
+    await interaction.editReply(
+      error instanceof Error
+        ? error.message
+        : "Не удалось подключиться."
+    );
+  }
+
+  return;
+}
+
+  
+if (interaction.commandName === "play") {
+  await interaction.deferReply();
+
+  const song = interaction.options.getString("название", true);
+
+  try {
+    const results = await searchYouTube(song);
+
+    if (results.length === 0) {
+      await interaction.editReply("Ничего не найдено.");
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0x1DB954)
+      .setTitle(`🔎 Результаты поиска: ${song}`)
+      .setDescription(
+        results
+          .map(
+            (track, index) =>
+              `**${index + 1}. ${track.title}**\n` +
+              `Канал: ${track.channel}\n` +
+              `[Открыть на YouTube](${track.url})`
+          )
+          .join("\n\n")
+      );
+
+    searchResults.set(interaction.user.id, results);
+
+const buttons = new ActionRowBuilder<ButtonBuilder>();
+
+results.forEach((track, index) => {
+  buttons.addComponents(
+    new ButtonBuilder()
+      .setCustomId(`select_track_${interaction.user.id}_${index}`)
+      .setLabel(String(index + 1))
+      .setStyle(ButtonStyle.Success)
+  );
+});
+
+await interaction.editReply({
+  embeds: [embed],
+  components: [buttons],
+});
+  } catch (error) {
+    console.error("Ошибка поиска YouTube:", error);
+    await interaction.editReply("Ошибка поиска YouTube. Проверь API.");
+  }
+
+  return;
+}
+
+  if (interaction.commandName === "pause") {
+    if (!interaction.guildId) return;
+
+    const success = pausePlayback(interaction.guildId);
+
+    await interaction.reply(
+      success
+        ? "⏸️ Музыка поставлена на паузу."
+        : "Сейчас музыку нельзя поставить на паузу."
+    );
+    return;
+  }
+
+  if (interaction.commandName === "resume") {
+    if (!interaction.guildId) return;
+
+    const success = resumePlayback(interaction.guildId);
+
+    await interaction.reply(
+      success
+        ? "▶️ Воспроизведение продолжено."
+        : "Сейчас нечего продолжать."
+    );
+    return;
+  }
+
+  if (interaction.commandName === "skip") {
+    if (!interaction.guildId) return;
+
+    const success = skipPlayback(interaction.guildId);
+
+    await interaction.reply(
+      success
+        ? "⏭️ Переключаю на следующий трек."
+        : "Сейчас нечего пропускать."
+    );
+    return;
+  }
+
+  if (interaction.commandName === "volume") {
+    if (!interaction.guildId) return;
+
+    const value = interaction.options.getInteger("значение", true);
+
+    const success = setPlaybackVolume(
+      interaction.guildId,
+      value / 100
+    );
+
+    await interaction.reply(
+      success
+        ? `🔊 Громкость установлена на ${value}%.`
+        : "Сначала запусти музыку командой /play."
+    );
+    return;
+  }
+  if (interaction.commandName === "queue") {
+    if (!interaction.guildId) return;
+
+    const tracks = getQueue(interaction.guildId);
+
+    if (tracks.length === 0) {
+      await interaction.reply("🎵 Очередь пока пустая!");
+      return;
+    }
+
+    const description = tracks
+      .map((track, index) =>
+        `**${index + 1}.** ${track.title} — добавил ${track.requestedBy}`
+      )
+      .join("\n");
+
+    await interaction.reply({
+      embeds: [{
+        color: 0x1DB954,
+        title: "🎧 Очередь Melody Music",
+        description,
+      }],
+    });
+  }
+});
+
+startUploadServer();
+
+client.login(token);
