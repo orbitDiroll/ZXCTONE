@@ -307,13 +307,6 @@ async function loadTracks(): Promise<StoredTrack[]> {
 ========================================= */
 
 function App() {
-    if (isDiscordActivity) {
-    return (
-      <div style={{ color: "white", background: "#222", padding: 20 }}>
-        ZXCTONE: Discord Activity загружена
-      </div>
-    );
-  }
   console.log("ZXCTONE APP RENDERED");
   if (isDiscordActivity) {
   console.log("ZXCTONE: запущено внутри Discord");
