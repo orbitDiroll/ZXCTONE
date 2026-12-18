@@ -1,5 +1,14 @@
 
-import { DiscordSDK } from "@discord/embedded-app-sdk";
+import {
+  DiscordSDK,
+  patchUrlMappings,
+} from "@discord/embedded-app-sdk";
+if (window.parent !== window) {
+  patchUrlMappings([
+    { prefix: "/api", target: "zxctone.onrender.com" },
+    { prefix: "/lrclib", target: "lrclib.net" },
+  ]);
+}
 
 const CLIENT_ID = import.meta.env.VITE_DISCORD_CLIENT_ID;
 console.log("ZXCTONE: URL", window.location.href);
