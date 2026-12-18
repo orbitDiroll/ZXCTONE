@@ -6,7 +6,7 @@ import fs from "node:fs";
 
 const app = express();
 app.use(express.json({ limit: "10kb" }));
-const PORT = 3001;
+const PORT = Number(process.env.PORT) || 3001;
 
 const uploadDirectory = path.resolve(
   process.cwd(),
@@ -139,7 +139,7 @@ app.use(
 );
 
 export function startUploadServer() {
-  app.listen(PORT, "127.0.0.1", () => {
+  app.listen(PORT, "0.0.0.0", () => {
     console.log(`Сервер загрузки запущен на порту ${PORT}`);
   });
 }
