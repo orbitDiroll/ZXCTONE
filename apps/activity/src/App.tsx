@@ -256,10 +256,20 @@ const [lyricsMessage, setLyricsMessage] =
   const [trackToDelete, setTrackToDelete] = React.useState<string | null>(null);
 
   const [tracks, setTracks] = React.useState<LocalTrack[]>([]);
+  const [editingTrackId, setEditingTrackId] =
+  React.useState<string | null>(null);
+
+const [trackTitleDraft, setTrackTitleDraft] =
+  React.useState("");
+
+const [trackArtistDraft, setTrackArtistDraft] =
+  React.useState("");
   const [discordAccessToken, setDiscordAccessToken] =
   React.useState<string | null>(null);
 
-const API_URL = import.meta.env.VITE_API_URL || "";
+const API_URL = isDiscordActivity
+  ? ""
+  : import.meta.env.VITE_API_URL || "";
 
 async function apiRequest(
   endpoint: string,
@@ -281,7 +291,11 @@ async function apiRequest(
     throw new Error("Ошибка обращения к серверу");
   }
 
-  return response.json();
+  if (endpoint.endsWith("/audio")) {
+  return response;
+}
+
+return response.json();
 }
 
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -592,13 +606,10 @@ React.useEffect(() => {
           id: string;
           title: string;
           artist: string;
-          url: string;
         }) => {
-          const response = await fetch(track.url);
-
-          if (!response.ok) {
-            throw new Error("Не удалось скачать трек");
-          }
+          const response = await apiRequest(
+            `/api/tracks/${track.id}/audio`
+          );
 
           const blob = await response.blob();
           const url = URL.createObjectURL(blob);
@@ -784,7 +795,56 @@ async function addFiles(files: FileList | null) {
   }
 }
 
+function openTrackEditModal(track: LocalTrack) {
+  setEditingTrackId(track.id);
+  setTrackTitleDraft(track.title);
+  setTrackArtistDraft(track.artist);
+}
 
+function closeTrackEditModal() {
+  setEditingTrackId(null);
+  setTrackTitleDraft("");
+  setTrackArtistDraft("");
+}
+
+async function saveTrackEdits(
+  event: React.FormEvent<HTMLFormElement>
+) {
+  event.preventDefault();
+
+  if (!editingTrackId) return;
+
+  const title = trackTitleDraft.trim();
+  const artist = trackArtistDraft.trim();
+
+  if (!title || !artist) {
+    alert("Заполни название и исполнителя");
+    return;
+  }
+
+  try {
+    await apiRequest(`/api/tracks/${editingTrackId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ title, artist }),
+    });
+
+    setTracks((previous) =>
+      previous.map((track) =>
+        track.id === editingTrackId
+          ? { ...track, title, artist }
+          : track
+      )
+    );
+
+    closeTrackEditModal();
+  } catch (error) {
+    console.error("Ошибка редактирования трека:", error);
+    alert("Не удалось изменить трек");
+  }
+}
   
 async function deleteTrack(trackId: string) {
   try {
@@ -2127,6 +2187,17 @@ function cancelDeletePlaylist() {
                   </div>
 
                   <div className="track-actions">
+                  <button
+  type="button"
+  className="favorite-button"
+  title="Редактировать трек"
+  onClick={(event) => {
+    event.stopPropagation();
+    openTrackEditModal(track);
+  }}
+>
+  ✎
+</button>
                     <button
                       type="button"
                       className={`favorite-button ${
@@ -2786,6 +2857,79 @@ function cancelDeletePlaylist() {
           </form>
         </div>
       )}
+
+      {/* EDIT TRACK MODAL */}
+
+{editingTrackId && (
+  <div
+    className="playlist-modal-overlay"
+    onClick={closeTrackEditModal}
+  >
+    <form
+      className="playlist-modal"
+      onSubmit={saveTrackEdits}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <div className="playlist-modal-header">
+        <div>
+          <span className="section-kicker">YOUR MUSIC</span>
+          <h2>Редактировать трек</h2>
+        </div>
+
+        <button
+          type="button"
+          className="playlist-modal-close"
+          onClick={closeTrackEditModal}
+          aria-label="Закрыть"
+        >
+          ✕
+        </button>
+      </div>
+
+      <label className="playlist-modal-label">
+        Название
+        <input
+          className="playlist-modal-input"
+          type="text"
+          value={trackTitleDraft}
+          onChange={(event) =>
+            setTrackTitleDraft(event.target.value)
+          }
+          maxLength={200}
+          required
+        />
+      </label>
+
+      <label className="playlist-modal-label">
+        Исполнитель
+        <input
+          className="playlist-modal-input"
+          type="text"
+          value={trackArtistDraft}
+          onChange={(event) =>
+            setTrackArtistDraft(event.target.value)
+          }
+          maxLength={200}
+          required
+        />
+      </label>
+
+      <div className="playlist-modal-footer">
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={closeTrackEditModal}
+        >
+          Отмена
+        </button>
+
+        <button type="submit" className="primary-button">
+          Сохранить
+        </button>
+      </div>
+    </form>
+  </div>
+)}
 
       {/* DELETE PLAYLIST MODAL */}
 
