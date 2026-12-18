@@ -20,15 +20,6 @@ type LocalTrack = {
   blob: Blob;
 };
 
-type StoredTrack = {
-  id: string;
-  title: string;
-  artist: string;
-  color: string;
-  icon: string;
-  blob: Blob;
-};
-
 type Playlist = {
   id: string;
   name: string;
@@ -43,9 +34,6 @@ type RepeatMode = "off" | "all" | "one";
 /* =========================================
    CONSTANTS
 ========================================= */
-
-const DB_NAME = "MelodyMusicDB";
-const STORE_NAME = "tracks";
 
 const FAVORITES_KEY = "melody-favorites";
 const RECENT_KEY = "melody-recent";
@@ -188,119 +176,7 @@ function readPlaylists(): Playlist[] {
    INDEXED DB
 ========================================= */
 
-function openTrackDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
 
-    request.onupgradeneeded = () => {
-      const database = request.result;
-
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        database.createObjectStore(STORE_NAME, {
-          keyPath: "id",
-        });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-
-    request.onerror = () => {
-      reject(
-        request.error ?? new Error("Ошибка базы данных")
-      );
-    };
-  });
-}
-
-async function saveTracks(records: StoredTrack[]): Promise<void> {
-  const database = await openTrackDatabase();
-
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(
-      STORE_NAME,
-      "readwrite"
-    );
-
-    const store = transaction.objectStore(STORE_NAME);
-
-    records.forEach((record) => {
-      store.put(record);
-    });
-
-    transaction.oncomplete = () => {
-      database.close();
-      resolve();
-    };
-
-    transaction.onerror = () => {
-      database.close();
-      reject(transaction.error);
-    };
-
-    transaction.onabort = () => {
-      database.close();
-      reject(transaction.error);
-    };
-  });
-}
-
-async function deleteStoredTrack(trackId: string): Promise<void> {
-  const database = await openTrackDatabase();
-
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(
-      STORE_NAME,
-      "readwrite"
-    );
-
-    const store = transaction.objectStore(STORE_NAME);
-    store.delete(trackId);
-
-    transaction.oncomplete = () => {
-      database.close();
-      resolve();
-    };
-
-    transaction.onerror = () => {
-      database.close();
-      reject(transaction.error);
-    };
-
-    transaction.onabort = () => {
-      database.close();
-      reject(transaction.error);
-    };
-  });
-}
-
-async function loadTracks(): Promise<StoredTrack[]> {
-  const database = await openTrackDatabase();
-
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(
-      STORE_NAME,
-      "readonly"
-    );
-
-    const request = transaction.objectStore(STORE_NAME).getAll();
-
-    request.onsuccess = () => {
-      resolve(request.result as StoredTrack[]);
-    };
-
-    request.onerror = () => {
-      reject(request.error);
-    };
-
-    transaction.oncomplete = () => {
-      database.close();
-    };
-
-    transaction.onerror = () => {
-      database.close();
-    };
-  });
-}
 
 /* =========================================
    MAIN APP
@@ -354,7 +230,7 @@ function App() {
         if (!data.access_token) {
           throw new Error("Discord не вернул токен");
         }
-
+        setDiscordAccessToken(data.access_token);
         await discordSdk!.commands.authenticate({
           access_token: data.access_token,
         });
@@ -380,6 +256,34 @@ const [lyricsMessage, setLyricsMessage] =
   const [trackToDelete, setTrackToDelete] = React.useState<string | null>(null);
 
   const [tracks, setTracks] = React.useState<LocalTrack[]>([]);
+  const [discordAccessToken, setDiscordAccessToken] =
+  React.useState<string | null>(null);
+
+const API_URL = import.meta.env.VITE_API_URL || "";
+
+async function apiRequest(
+  endpoint: string,
+  options: RequestInit = {}
+) {
+  if (!discordAccessToken) {
+    throw new Error("Сначала войди через Discord");
+  }
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers: {
+      ...options.headers,
+      Authorization: `Bearer ${discordAccessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error("Ошибка обращения к серверу");
+  }
+
+  return response.json();
+}
+
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activePage, setActivePage] = React.useState("home");
   const [lyricsByTrack, setLyricsByTrack] =
@@ -668,48 +572,75 @@ const upcomingTracks = playbackQueue
   .map((id) => tracks.find((track) => track.id === id))
   .filter((track): track is LocalTrack => Boolean(track));
 
-  /* ---------------------------------------
-     RESTORE MUSIC
-  --------------------------------------- */
+  
+/* ---------------------------------------
+   RESTORE MUSIC FROM CLOUD
+--------------------------------------- */
 
-  React.useEffect(() => {
-    let cancelled = false;
+React.useEffect(() => {
+  let cancelled = false;
 
-    async function restoreTracks() {
-      try {
-        const savedTracks = await loadTracks();
+  async function restoreTracks() {
+    if (!discordAccessToken) return;
 
-        if (cancelled) return;
+    try {
+      const result = await apiRequest("/api/tracks");
 
-        const restoredTracks: LocalTrack[] = savedTracks.map(
-  (track) => {
-    const url = URL.createObjectURL(track.blob);
+      const restoredTracks: LocalTrack[] = await Promise.all(
+        result.tracks.map(async (track: {
+          id: string;
+          title: string;
+          artist: string;
+          url: string;
+        }) => {
+          const response = await fetch(track.url);
 
-    objectUrlsRef.current.add(url);
+          if (!response.ok) {
+            throw new Error("Не удалось скачать трек");
+          }
 
-    return {
-      ...track,
-      url,
-    };
-  }
-);
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
 
-        setTracks(restoredTracks);
-      } catch (error) {
-        console.error("Не удалось загрузить музыку:", error);
-      } finally {
-        if (!cancelled) {
-          setIsLoaded(true);
-        }
+          return {
+            id: track.id,
+            title: track.title,
+            artist: track.artist || "Неизвестный исполнитель",
+            color: "violet",
+            icon: "♫",
+            url,
+            blob,
+          };
+        })
+      );
+
+      if (cancelled) {
+        restoredTracks.forEach((track) =>
+          URL.revokeObjectURL(track.url)
+        );
+        return;
+      }
+
+      restoredTracks.forEach((track) =>
+        objectUrlsRef.current.add(track.url)
+      );
+
+      setTracks(restoredTracks);
+    } catch (error) {
+      console.error("Не удалось загрузить музыку из облака:", error);
+    } finally {
+      if (!cancelled) {
+        setIsLoaded(true);
       }
     }
+  }
 
-    restoreTracks();
+  void restoreTracks();
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  return () => {
+    cancelled = true;
+  };
+}, [discordAccessToken]);
 
   /* ---------------------------------------
      SAVE DATA
@@ -764,87 +695,94 @@ const upcomingTracks = playbackQueue
   --------------------------------------- */
 
   
+
 async function addFiles(files: FileList | null) {
   if (!files) return;
 
-  const selectedFiles = Array.from(files).filter((file) =>
-    file.type.startsWith("audio/")
+  const selectedFiles = Array.from(files).filter(
+    (file) =>
+      file.type === "audio/mpeg" &&
+      file.name.toLowerCase().endsWith(".mp3")
   );
 
   if (selectedFiles.length === 0) {
-    alert("Выбери аудиофайл.");
+    alert("Выбери MP3-файл.");
     return;
   }
 
-  const newRecords: StoredTrack[] = selectedFiles.map((file) => {
-    const fileName = file.name.replace(/\.[^/.]+$/, "");
-
-    const cleanName = fileName
-      .replace(/\s*\((pesni\.fm|zaycev\.net|muzofond\.fm)\)\s*$/i, "")
-      .trim();
-
-    const parts = cleanName.split(/\s+-\s+/, 2);
-    const hasArtist = parts.length === 2;
-
-    return {
-      id: crypto.randomUUID(),
-      title: hasArtist ? parts[1].trim() : cleanName,
-      artist: hasArtist ? parts[0].trim() : "Неизвестный исполнитель",
-      color: "violet",
-      icon: "♫",
-      blob: file,
-    };
-  });
-
   try {
-    await saveTracks(newRecords);
+    const uploadedTracks: LocalTrack[] = [];
 
-    const displayTracks: LocalTrack[] = newRecords.map((track) => {
-      const url = URL.createObjectURL(track.blob);
-      objectUrlsRef.current.add(url);
+    for (const file of selectedFiles) {
+      const fileName = file.name.replace(/\.[^/.]+$/, "");
 
-      return {
-        ...track,
-        url,
-      };
+      const cleanName = fileName
+        .replace(/\s*\((pesni\.fm|zaycev\.net|muzofond\.fm)\)\s*$/i, "")
+        .trim();
+
+      const parts = cleanName.split(/\s+-\s+/, 2);
+      const hasArtist = parts.length === 2;
+
+      const title = hasArtist ? parts[1].trim() : cleanName;
+      const artist = hasArtist
+        ? parts[0].trim()
+        : "Неизвестный исполнитель";
+
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("title", title);
+      formData.append("artist", artist);
+
+      const result = await apiRequest("/api/tracks", {
+        method: "POST",
+        body: formData,
+      });
+
+      const track = result.track;
+
+      uploadedTracks.push({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        color: "violet",
+        icon: "♫",
+        url: URL.createObjectURL(file),
+        blob: file,
+      });
+    }
+
+    uploadedTracks.forEach((track) => {
+      objectUrlsRef.current.add(track.url);
     });
 
     setTracks((previous) => [
       ...previous,
-      ...displayTracks,
+      ...uploadedTracks,
     ]);
-    // Автоматически ищем и сохраняем тексты новых треков
-void Promise.all(
-  displayTracks.map(async (track) => {
-    // Если текст уже сохранён, повторный поиск не нужен
-    if (lyricsByTrack[track.id]) return;
 
-    const lyrics = await searchLyrics(
-      track.title.trim(),
-      track.artist.trim()
+    void Promise.all(
+      uploadedTracks.map(async (track) => {
+        if (lyricsByTrack[track.id]) return;
+
+        const lyrics = await searchLyrics(
+          track.title.trim(),
+          track.artist.trim()
+        );
+
+        if (lyrics) {
+          setLyricsByTrack((previous) => ({
+            ...previous,
+            [track.id]: lyrics,
+          }));
+        }
+      })
     );
-
-    if (lyrics) {
-      setLyricsByTrack((previous) => ({
-        ...previous,
-        [track.id]: lyrics,
-      }));
-
-      console.log(
-        `Текст автоматически сохранён: ${track.artist} — ${track.title}`
-      );
-    } else {
-      console.log(
-        `Текст не найден: ${track.artist} — ${track.title}`
-      );
-    }
-  })
-);
   } catch (error) {
-    console.error("Ошибка сохранения музыки:", error);
-    alert("Не удалось сохранить музыку в браузере.");
+    console.error("Ошибка загрузки музыки:", error);
+    alert("Не удалось загрузить музыку в облако.");
   }
 }
+
 
   
 async function deleteTrack(trackId: string) {
@@ -855,7 +793,9 @@ async function deleteTrack(trackId: string) {
 
     if (!trackToRemove) return;
 
-    await deleteStoredTrack(trackId);
+    await apiRequest(`/api/tracks/${trackId}`, {
+  method: "DELETE",
+});
 
     // Удаляем трек из библиотеки
     setTracks((previous) =>

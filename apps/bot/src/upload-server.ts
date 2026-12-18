@@ -2,48 +2,33 @@
 import express from "express";
 import multer from "multer";
 import path from "node:path";
-import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
 
 const app = express();
 app.use(express.json({ limit: "10kb" }));
+
 const PORT = Number(process.env.PORT) || 3001;
 
-const uploadDirectory = path.resolve(
-  process.cwd(),
-  "music",
-  "uploads"
-);
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
 
-fs.mkdirSync(uploadDirectory, { recursive: true });
+if (!supabaseUrl || !supabaseSecretKey) {
+  throw new Error("Не заданы настройки Supabase");
+}
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, callback) => {
-    callback(null, uploadDirectory);
-  },
-  filename: (_req, _file, callback) => {
-    const safeName = `${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2)}.mp3`;
-
-    callback(null, safeName);
-  },
-});
+const supabase = createClient(supabaseUrl, supabaseSecretKey);
 
 const upload = multer({
-  storage,
-  limits: {
-    fileSize: 20 * 1024 * 1024,
-  },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
     const allowed =
       file.mimetype === "audio/mpeg" &&
       path.extname(file.originalname).toLowerCase() === ".mp3";
 
-    if (allowed) {
-      callback(null, true);
-    } else {
-      callback(new Error("Разрешены только MP3-файлы"));
-    }
+    if (allowed) callback(null, true);
+    else callback(new Error("Разрешены только MP3-файлы"));
   },
 });
 
@@ -55,7 +40,7 @@ app.post("/api/token", async (req, res) => {
 
     if (
       typeof code !== "string" ||
-      code.length === 0 ||
+      !code ||
       !clientId ||
       !clientSecret
     ) {
@@ -76,9 +61,7 @@ app.post("/api/token", async (req, res) => {
       }),
     });
 
-    const data = await response.json() as {
-      access_token?: string;
-    };
+    const data = await response.json() as { access_token?: string };
 
     if (!response.ok || !data.access_token) {
       res.status(401).json({ error: "Не удалось авторизоваться через Discord" });
@@ -91,41 +74,190 @@ app.post("/api/token", async (req, res) => {
   }
 });
 
+async function authenticateDiscord(
+  req: express.Request,
+  res: express.Response
+) {
+  const authorization = req.header("Authorization");
+
+  if (!authorization?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Требуется авторизация Discord" });
+    return null;
+  }
+
+  const accessToken = authorization.slice(7);
+
+  try {
+    const response = await fetch("https://discord.com/api/users/@me", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!response.ok) {
+      res.status(401).json({ error: "Недействительная авторизация Discord" });
+      return null;
+    }
+
+    const user = await response.json() as { id?: string };
+
+    if (!user.id) {
+      res.status(401).json({ error: "Не удалось определить пользователя" });
+      return null;
+    }
+
+    return user.id;
+  } catch {
+    res.status(503).json({ error: "Не удалось проверить Discord" });
+    return null;
+  }
+}
+
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.post(
-  "/upload",
-  (req, res, next) => {
-    const secret = req.header("x-upload-secret");
-    const uploadSecret = process.env.UPLOAD_SECRET;
+// Получить личную библиотеку
+app.get("/api/tracks", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
 
-    if (!uploadSecret) {
-      res.status(500).json({ error: "Сервер не настроен" });
-      return;
-    }
+  try {
+    const { data, error } = await supabase
+      .from("tracks")
+      .select("id, title, artist, storage_path, file_size, created_at")
+      .eq("discord_user_id", discordUserId)
+      .order("created_at", { ascending: false });
 
-    if (secret !== uploadSecret) {
-      res.status(401).json({ error: "Нет доступа" });
-      return;
-    }
+    if (error) throw error;
 
-    next();
-  },
-  upload.single("file"),
-  (req, res) => {
-    if (!req.file) {
-      res.status(400).json({ error: "Файл не получен" });
-      return;
-    }
+    const tracks = await Promise.all(
+      (data ?? []).map(async (track) => {
+        const { data: signed, error: signedError } =
+          await supabase.storage
+            .from("music")
+            .createSignedUrl(track.storage_path, 3600);
 
-    res.json({
-      message: "Файл загружен",
-      filename: req.file.filename,
-    });
+        if (signedError) throw signedError;
+
+        return {
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          file_size: track.file_size,
+          created_at: track.created_at,
+          url: signed.signedUrl,
+        };
+      })
+    );
+
+    res.json({ tracks });
+  } catch {
+    res.status(500).json({ error: "Не удалось загрузить библиотеку" });
   }
-);
+});
+
+// Загрузить MP3 в личную библиотеку
+app.post("/api/tracks", async (req, res, next) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  upload.single("file")(req, res, async (uploadError) => {
+    if (uploadError) {
+      next(uploadError);
+      return;
+    }
+
+    try {
+      const file = req.file;
+
+      if (!file) {
+        res.status(400).json({ error: "Файл не выбран" });
+        return;
+      }
+
+      const title =
+        typeof req.body.title === "string" && req.body.title.trim()
+          ? req.body.title.trim().slice(0, 200)
+          : path.basename(file.originalname, ".mp3").slice(0, 200);
+
+      const artist =
+        typeof req.body.artist === "string"
+          ? req.body.artist.trim().slice(0, 200)
+          : "Неизвестный исполнитель";
+
+      const storagePath = `${discordUserId}/${randomUUID()}.mp3`;
+
+      const { error: storageError } = await supabase.storage
+        .from("music")
+        .upload(storagePath, file.buffer, {
+          contentType: "audio/mpeg",
+          upsert: false,
+        });
+
+      if (storageError) throw storageError;
+
+      const { data, error: databaseError } = await supabase
+        .from("tracks")
+        .insert({
+          discord_user_id: discordUserId,
+          title,
+          artist,
+          storage_path: storagePath,
+          file_size: file.size,
+        })
+        .select("id, title, artist, file_size, created_at")
+        .single();
+
+      if (databaseError) {
+        await supabase.storage.from("music").remove([storagePath]);
+        throw databaseError;
+      }
+
+      res.status(201).json({ track: data });
+    } catch {
+      res.status(500).json({ error: "Не удалось сохранить трек" });
+    }
+  });
+});
+
+// Удалить трек только из своей библиотеки
+app.delete("/api/tracks/:id", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  try {
+    const { data: track, error: findError } = await supabase
+      .from("tracks")
+      .select("id, storage_path")
+      .eq("id", req.params.id)
+      .eq("discord_user_id", discordUserId)
+      .maybeSingle();
+
+    if (findError) throw findError;
+
+    if (!track) {
+      res.status(404).json({ error: "Трек не найден" });
+      return;
+    }
+
+    const { error: storageError } = await supabase.storage
+      .from("music")
+      .remove([track.storage_path]);
+
+    if (storageError) throw storageError;
+
+    const { error: deleteError } = await supabase
+      .from("tracks")
+      .delete()
+      .eq("id", track.id)
+      .eq("discord_user_id", discordUserId);
+
+    if (deleteError) throw deleteError;
+
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ error: "Не удалось удалить трек" });
+  }
+});
 
 app.use(
   (
