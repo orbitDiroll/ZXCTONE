@@ -213,7 +213,8 @@ app.post("/api/tracks", async (req, res, next) => {
       }
 
       res.status(201).json({ track: data });
-    } catch {
+        } catch (error) {
+      console.error("Ошибка сохранения трека:", error);
       res.status(500).json({ error: "Не удалось сохранить трек" });
     }
   });
