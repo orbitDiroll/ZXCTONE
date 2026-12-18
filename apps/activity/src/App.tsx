@@ -341,6 +341,7 @@ const [lyricsDraft, setLyricsDraft] =
 
   const analyserRef = React.useRef<AnalyserNode | null>(null);
 const objectUrlsRef = React.useRef<Set<string>>(new Set());
+
   const sourceRef =
     React.useRef<MediaElementAudioSourceNode | null>(null);
     const audioCleanupTimerRef = React.useRef<number | null>(null);
