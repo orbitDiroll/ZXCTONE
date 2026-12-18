@@ -186,6 +186,12 @@ app.post("/api/tracks", async (req, res, next) => {
 
       const storagePath = `${discordUserId}/${randomUUID()}.mp3`;
 
+console.log("Storage upload:", {
+  bucket: "music",
+  path: storagePath,
+  fileSize: file.size,
+});
+
       const { error: storageError } = await supabase.storage
         .from("music")
         .upload(storagePath, file.buffer, {
