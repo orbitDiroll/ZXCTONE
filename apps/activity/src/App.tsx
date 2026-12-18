@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import {
   isDiscordActivity,
   readyDiscordSdk,
@@ -185,24 +185,24 @@ function readPlaylists(): Playlist[] {
 function App() {
   console.log("ZXCTONE APP RENDERED");
   if (isDiscordActivity) {
-  console.log("ZXCTONE: запущено внутри Discord");
+  console.log("ZXCTONE: Р·Р°РїСѓС‰РµРЅРѕ РІРЅСѓС‚СЂРё Discord");
 } else {
-  console.log("ZXCTONE: обычный браузер");
+  console.log("ZXCTONE: РѕР±С‹С‡РЅС‹Р№ Р±СЂР°СѓР·РµСЂ");
 }
 
   React.useEffect(() => {
     if (!isDiscordActivity || !discordSdk) {
-      console.info("Discord SDK: обычный режим браузера");
+      console.info("Discord SDK: РѕР±С‹С‡РЅС‹Р№ СЂРµР¶РёРј Р±СЂР°СѓР·РµСЂР°");
       return;
     }
 
     async function setupDiscordAuth() {
       try {
-  console.log("AUTH 1: начало авторизации");
+  console.log("AUTH 1: РЅР°С‡Р°Р»Рѕ Р°РІС‚РѕСЂРёР·Р°С†РёРё");
 
   await readyDiscordSdk();
 
-  console.log("AUTH 2: Discord SDK готов");
+  console.log("AUTH 2: Discord SDK РіРѕС‚РѕРІ");
 
         const { code } = await discordSdk!.commands.authorize({
           client_id: import.meta.env.VITE_DISCORD_CLIENT_ID,
@@ -212,7 +212,7 @@ function App() {
           scope: ["identify"],
         });
 
-        const response = await fetch("/.proxy/api/token", {
+        const response = await fetch("/api/token", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -221,23 +221,23 @@ function App() {
         });
 
         if (!response.ok) {
-          throw new Error("Ошибка обмена кода авторизации");
+          throw new Error("РћС€РёР±РєР° РѕР±РјРµРЅР° РєРѕРґР° Р°РІС‚РѕСЂРёР·Р°С†РёРё");
         }
 
         const data: { access_token?: string } =
           await response.json();
 
         if (!data.access_token) {
-          throw new Error("Discord не вернул токен");
+          throw new Error("Discord РЅРµ РІРµСЂРЅСѓР» С‚РѕРєРµРЅ");
         }
         setDiscordAccessToken(data.access_token);
         await discordSdk!.commands.authenticate({
           access_token: data.access_token,
         });
 
-        console.info("Discord SDK: авторизация успешна");
+        console.info("Discord SDK: Р°РІС‚РѕСЂРёР·Р°С†РёСЏ СѓСЃРїРµС€РЅР°");
       } catch (error) {
-        console.error("Discord SDK: ошибка авторизации", error);
+        console.error("Discord SDK: РѕС€РёР±РєР° Р°РІС‚РѕСЂРёР·Р°С†РёРё", error);
       }
     }
 
@@ -276,7 +276,7 @@ async function apiRequest(
   options: RequestInit = {}
 ) {
   if (!discordAccessToken) {
-    throw new Error("Сначала войди через Discord");
+    throw new Error("РЎРЅР°С‡Р°Р»Р° РІРѕР№РґРё С‡РµСЂРµР· Discord");
   }
 
   const response = await fetch(`${API_URL}${endpoint}`, {
@@ -288,7 +288,7 @@ async function apiRequest(
   });
 
   if (!response.ok) {
-    throw new Error("Ошибка обращения к серверу");
+    throw new Error("РћС€РёР±РєР° РѕР±СЂР°С‰РµРЅРёСЏ Рє СЃРµСЂРІРµСЂСѓ");
   }
 
   if (endpoint.endsWith("/audio")) {
@@ -470,7 +470,7 @@ React.useEffect(() => {
 
       if (context && context.state !== "closed") {
         void context.close().catch((error) => {
-          console.error("Не удалось закрыть AudioContext:", error);
+          console.error("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РєСЂС‹С‚СЊ AudioContext:", error);
         });
       }
 
@@ -502,7 +502,7 @@ React.useEffect(() => {
       return;
     }
 
-    // Обновляем React-состояние не чаще 15 раз в секунду
+    // РћР±РЅРѕРІР»СЏРµРј React-СЃРѕСЃС‚РѕСЏРЅРёРµ РЅРµ С‡Р°С‰Рµ 15 СЂР°Р· РІ СЃРµРєСѓРЅРґСѓ
     if (timestamp - lastUpdate >= 66) {
       lastUpdate = timestamp;
 
@@ -563,7 +563,7 @@ const activeLyricIndex = syncedLines.findIndex(
   }
 );
 
-// АВТОПРОКРУТКА СТРОК ТЕКСТА
+// РђР’РўРћРџР РћРљР РЈРўРљРђ РЎРўР РћРљ РўР•РљРЎРўРђ
 React.useEffect(() => {
   const activeLine = lyricsContainerRef.current?.querySelector(
     ".synced-lyric.active"
@@ -617,9 +617,9 @@ React.useEffect(() => {
           return {
             id: track.id,
             title: track.title,
-            artist: track.artist || "Неизвестный исполнитель",
+            artist: track.artist || "РќРµРёР·РІРµСЃС‚РЅС‹Р№ РёСЃРїРѕР»РЅРёС‚РµР»СЊ",
             color: "violet",
-            icon: "♫",
+            icon: "в™«",
             url,
             blob,
           };
@@ -639,7 +639,7 @@ React.useEffect(() => {
 
       setTracks(restoredTracks);
     } catch (error) {
-      console.error("Не удалось загрузить музыку из облака:", error);
+      console.error("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ РјСѓР·С‹РєСѓ РёР· РѕР±Р»Р°РєР°:", error);
     } finally {
       if (!cancelled) {
         setIsLoaded(true);
@@ -679,10 +679,10 @@ React.useEffect(() => {
         JSON.stringify(playlists)
       );
     } catch (error) {
-      console.error("Не удалось сохранить плейлисты:", error);
+      console.error("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕС…СЂР°РЅРёС‚СЊ РїР»РµР№Р»РёСЃС‚С‹:", error);
 
       alert(
-        "Не хватает места для сохранения обложек. Попробуй изображение меньшего размера."
+        "РќРµ С…РІР°С‚Р°РµС‚ РјРµСЃС‚Р° РґР»СЏ СЃРѕС…СЂР°РЅРµРЅРёСЏ РѕР±Р»РѕР¶РµРє. РџРѕРїСЂРѕР±СѓР№ РёР·РѕР±СЂР°Р¶РµРЅРёРµ РјРµРЅСЊС€РµРіРѕ СЂР°Р·РјРµСЂР°."
       );
     }
   }, [playlists]);
@@ -718,7 +718,7 @@ async function addFiles(files: FileList | null) {
   );
 
   if (selectedFiles.length === 0) {
-    alert("Выбери MP3-файл.");
+    alert("Р’С‹Р±РµСЂРё MP3-С„Р°Р№Р».");
     return;
   }
 
@@ -738,7 +738,7 @@ async function addFiles(files: FileList | null) {
       const title = hasArtist ? parts[1].trim() : cleanName;
       const artist = hasArtist
         ? parts[0].trim()
-        : "Неизвестный исполнитель";
+        : "РќРµРёР·РІРµСЃС‚РЅС‹Р№ РёСЃРїРѕР»РЅРёС‚РµР»СЊ";
 
       const formData = new FormData();
       formData.append("file", file);
@@ -757,7 +757,7 @@ async function addFiles(files: FileList | null) {
         title: track.title,
         artist: track.artist,
         color: "violet",
-        icon: "♫",
+        icon: "в™«",
         url: URL.createObjectURL(file),
         blob: file,
       });
@@ -790,8 +790,8 @@ async function addFiles(files: FileList | null) {
       })
     );
   } catch (error) {
-    console.error("Ошибка загрузки музыки:", error);
-    alert("Не удалось загрузить музыку в облако.");
+    console.error("РћС€РёР±РєР° Р·Р°РіСЂСѓР·РєРё РјСѓР·С‹РєРё:", error);
+    alert("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ РјСѓР·С‹РєСѓ РІ РѕР±Р»Р°РєРѕ.");
   }
 }
 
@@ -818,7 +818,7 @@ async function saveTrackEdits(
   const artist = trackArtistDraft.trim();
 
   if (!title || !artist) {
-    alert("Заполни название и исполнителя");
+    alert("Р—Р°РїРѕР»РЅРё РЅР°Р·РІР°РЅРёРµ Рё РёСЃРїРѕР»РЅРёС‚РµР»СЏ");
     return;
   }
 
@@ -841,8 +841,8 @@ async function saveTrackEdits(
 
     closeTrackEditModal();
   } catch (error) {
-    console.error("Ошибка редактирования трека:", error);
-    alert("Не удалось изменить трек");
+    console.error("РћС€РёР±РєР° СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёСЏ С‚СЂРµРєР°:", error);
+    alert("РќРµ СѓРґР°Р»РѕСЃСЊ РёР·РјРµРЅРёС‚СЊ С‚СЂРµРє");
   }
 }
   
@@ -858,22 +858,22 @@ async function deleteTrack(trackId: string) {
   method: "DELETE",
 });
 
-    // Удаляем трек из библиотеки
+    // РЈРґР°Р»СЏРµРј С‚СЂРµРє РёР· Р±РёР±Р»РёРѕС‚РµРєРё
     setTracks((previous) =>
       previous.filter((track) => track.id !== trackId)
     );
 
-    // Удаляем из избранного
+    // РЈРґР°Р»СЏРµРј РёР· РёР·Р±СЂР°РЅРЅРѕРіРѕ
     setFavorites((previous) =>
       previous.filter((id) => id !== trackId)
     );
 
-    // Удаляем из истории
+    // РЈРґР°Р»СЏРµРј РёР· РёСЃС‚РѕСЂРёРё
     setRecentTrackIds((previous) =>
       previous.filter((id) => id !== trackId)
     );
 
-    // Удаляем из всех плейлистов
+    // РЈРґР°Р»СЏРµРј РёР· РІСЃРµС… РїР»РµР№Р»РёСЃС‚РѕРІ
     setPlaylists((previous) =>
       previous.map((playlist) => ({
         ...playlist,
@@ -883,33 +883,33 @@ async function deleteTrack(trackId: string) {
       }))
     );
 
-    // Удаляем из очереди
+    // РЈРґР°Р»СЏРµРј РёР· РѕС‡РµСЂРµРґРё
     setPlaybackQueue((previous) =>
       previous.filter((id) => id !== trackId)
     );
 
-    // Удаляем из истории воспроизведения
+    // РЈРґР°Р»СЏРµРј РёР· РёСЃС‚РѕСЂРёРё РІРѕСЃРїСЂРѕРёР·РІРµРґРµРЅРёСЏ
    setPlaybackHistory((previous) =>
    previous.filter((id) => id !== trackId)
     );
 
-    // Удаляем из источника повтора
+    // РЈРґР°Р»СЏРµРј РёР· РёСЃС‚РѕС‡РЅРёРєР° РїРѕРІС‚РѕСЂР°
     setRepeatSourceIds((previous) =>
       previous.filter((id) => id !== trackId)
     );
 
-    // Если удаляемый трек сейчас играет
+    // Р•СЃР»Рё СѓРґР°Р»СЏРµРјС‹Р№ С‚СЂРµРє СЃРµР№С‡Р°СЃ РёРіСЂР°РµС‚
     if (currentTrackId === trackId) {
       stopPlayback();
     }
 
-    // Освобождаем URL аудиофайла
+    // РћСЃРІРѕР±РѕР¶РґР°РµРј URL Р°СѓРґРёРѕС„Р°Р№Р»Р°
     URL.revokeObjectURL(trackToRemove.url);
 objectUrlsRef.current.delete(trackToRemove.url);
 
   } catch (error) {
-    console.error("Ошибка удаления трека:", error);
-    alert("Не удалось удалить трек.");
+    console.error("РћС€РёР±РєР° СѓРґР°Р»РµРЅРёСЏ С‚СЂРµРєР°:", error);
+    alert("РќРµ СѓРґР°Р»РѕСЃСЊ СѓРґР°Р»РёС‚СЊ С‚СЂРµРє.");
   }
 }
   /* ---------------------------------------
@@ -998,7 +998,7 @@ async function searchLyrics(
 
     return candidate.syncedLyrics || candidate.plainLyrics;
   } catch (error) {
-    console.error("Ошибка автоматического поиска текста:", error);
+    console.error("РћС€РёР±РєР° Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРѕРіРѕ РїРѕРёСЃРєР° С‚РµРєСЃС‚Р°:", error);
     return null;
   }
 }
@@ -1007,7 +1007,7 @@ async function findLyrics() {
   if (!activeTrack) return;
 
   setLyricsLoading(true);
-  setLyricsMessage("Ищем текст песни...");
+  setLyricsMessage("РС‰РµРј С‚РµРєСЃС‚ РїРµСЃРЅРё...");
 
   try {
     const lyrics = await searchLyrics(
@@ -1017,9 +1017,9 @@ async function findLyrics() {
 
     if (lyrics) {
       setLyricsDraft(lyrics);
-      setLyricsMessage("Текст найден!");
+      setLyricsMessage("РўРµРєСЃС‚ РЅР°Р№РґРµРЅ!");
     } else {
-      setLyricsMessage("Текст песни не найден.");
+      setLyricsMessage("РўРµРєСЃС‚ РїРµСЃРЅРё РЅРµ РЅР°Р№РґРµРЅ.");
     }
   } finally {
     setLyricsLoading(false);
@@ -1057,7 +1057,7 @@ function saveLyrics() {
 
   if (audioContextRef.current?.state === "suspended") {
   audioContextRef.current.resume().catch((error) => {
-    console.error("Не удалось запустить AudioContext:", error);
+    console.error("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїСѓСЃС‚РёС‚СЊ AudioContext:", error);
   });
 }
 
@@ -1133,7 +1133,7 @@ function saveLyrics() {
   audio.load();
 
   audio.play().catch((error) => {
-    console.error("Не удалось воспроизвести трек:", error);
+    console.error("РќРµ СѓРґР°Р»РѕСЃСЊ РІРѕСЃРїСЂРѕРёР·РІРµСЃС‚Рё С‚СЂРµРє:", error);
     setIsPlaying(false);
   });
 }, [currentTrackId]);
@@ -1148,7 +1148,7 @@ function nextTrack() {
 
   const remaining = [...playbackQueue];
 
-  // Ищем следующий существующий трек в очереди
+  // РС‰РµРј СЃР»РµРґСѓСЋС‰РёР№ СЃСѓС‰РµСЃС‚РІСѓСЋС‰РёР№ С‚СЂРµРє РІ РѕС‡РµСЂРµРґРё
   while (remaining.length > 0) {
     const nextId = remaining.shift()!;
 
@@ -1163,7 +1163,7 @@ function nextTrack() {
     }
   }
 
-  // Если очередь закончилась и включён Repeat All
+  // Р•СЃР»Рё РѕС‡РµСЂРµРґСЊ Р·Р°РєРѕРЅС‡РёР»Р°СЃСЊ Рё РІРєР»СЋС‡С‘РЅ Repeat All
   if (repeatMode === "all" && repeatSourceIds.length > 0) {
     const validIds = repeatSourceIds.filter((id) =>
       tracks.some((track) => track.id === id)
@@ -1179,7 +1179,7 @@ function nextTrack() {
           validIds.filter((id) => id !== currentTrackId)
         );
 
-        // Если в источнике только один трек
+        // Р•СЃР»Рё РІ РёСЃС‚РѕС‡РЅРёРєРµ С‚РѕР»СЊРєРѕ РѕРґРёРЅ С‚СЂРµРє
         if (orderedIds.length === 0) {
           orderedIds = [currentTrackId ?? validIds[0]];
         }
@@ -1357,7 +1357,7 @@ function previousTrack() {
       playbackQueue.includes(trackId) ||
       currentTrackId === trackId
     ) {
-      alert("Этот трек уже находится в очереди.");
+      alert("Р­С‚РѕС‚ С‚СЂРµРє СѓР¶Рµ РЅР°С…РѕРґРёС‚СЃСЏ РІ РѕС‡РµСЂРµРґРё.");
       return;
     }
 
@@ -1422,12 +1422,12 @@ function previousTrack() {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Выбери изображение.");
+      alert("Р’С‹Р±РµСЂРё РёР·РѕР±СЂР°Р¶РµРЅРёРµ.");
       return;
     }
 
     if (file.size > 500 * 1024) {
-      alert("Выбери изображение размером до 500 КБ.");
+      alert("Р’С‹Р±РµСЂРё РёР·РѕР±СЂР°Р¶РµРЅРёРµ СЂР°Р·РјРµСЂРѕРј РґРѕ 500 РљР‘.");
       return;
     }
 
@@ -1440,7 +1440,7 @@ function previousTrack() {
     };
 
     reader.onerror = () => {
-      alert("Не удалось прочитать изображение.");
+      alert("РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕС‡РёС‚Р°С‚СЊ РёР·РѕР±СЂР°Р¶РµРЅРёРµ.");
     };
 
     reader.readAsDataURL(file);
@@ -1483,7 +1483,7 @@ function createPlaylist(
   const name = playlistName.trim();
 
   if (!name) {
-    alert("Введи название плейлиста.");
+    alert("Р’РІРµРґРё РЅР°Р·РІР°РЅРёРµ РїР»РµР№Р»РёСЃС‚Р°.");
     return;
   }
 
@@ -1534,7 +1534,7 @@ function createPlaylist(
 
   function addTrackToPlaylist(trackId: string) {
     if (!selectedPlaylistId) {
-      alert("Сначала выбери плейлист.");
+      alert("РЎРЅР°С‡Р°Р»Р° РІС‹Р±РµСЂРё РїР»РµР№Р»РёСЃС‚.");
       return;
     }
 
@@ -1545,7 +1545,7 @@ function createPlaylist(
     if (!playlist) return;
 
     if (playlist.trackIds.includes(trackId)) {
-      alert("Этот трек уже есть в плейлисте.");
+      alert("Р­С‚РѕС‚ С‚СЂРµРє СѓР¶Рµ РµСЃС‚СЊ РІ РїР»РµР№Р»РёСЃС‚Рµ.");
       return;
     }
 
@@ -1622,7 +1622,7 @@ function cancelDeletePlaylist() {
     );
 
     if (validIds.length === 0) {
-      alert("В этом плейлисте пока нет доступных треков.");
+      alert("Р’ СЌС‚РѕРј РїР»РµР№Р»РёСЃС‚Рµ РїРѕРєР° РЅРµС‚ РґРѕСЃС‚СѓРїРЅС‹С… С‚СЂРµРєРѕРІ.");
       return;
     }
 
@@ -1660,7 +1660,7 @@ function cancelDeletePlaylist() {
       <aside className="sidebar">
 
         <a className="logo" href="#home">
-          <span className="logo-icon">猫</span>
+          <span className="logo-icon">зЊ«</span>
 
           <span>
             zxc<span className="logo-light">tone.</span>
@@ -1668,7 +1668,7 @@ function cancelDeletePlaylist() {
         </a>
 
         <div className="menu-label">
-          НАВИГАЦИЯ
+          РќРђР’РР“РђР¦РРЇ
         </div>
 
        <nav>
@@ -1676,37 +1676,37 @@ function cancelDeletePlaylist() {
     className={`nav-item ${activePage === "home" ? "active" : ""}`}
     onClick={() => setActivePage("home")}
   >
-    <span>⌂</span>
-    <span>Главная</span>
+    <span>вЊ‚</span>
+    <span>Р“Р»Р°РІРЅР°СЏ</span>
   </button>
 
   <button
     className={`nav-item ${activePage === "music" ? "active" : ""}`}
     onClick={() => setActivePage("music")}
   >
-    <span>♫</span>
-    <span>Библиотека</span>
+    <span>в™«</span>
+    <span>Р‘РёР±Р»РёРѕС‚РµРєР°</span>
   </button>
 
   <button
     className={`nav-item ${activePage === "playlists" ? "active" : ""}`}
     onClick={() => setActivePage("playlists")}
   >
-    <span>▤</span>
-    <span>Плейлисты</span>
+    <span>в–¤</span>
+    <span>РџР»РµР№Р»РёСЃС‚С‹</span>
   </button>
 
   <button
     className={`nav-item ${activePage === "queue" ? "active" : ""}`}
     onClick={() => setActivePage("queue")}
   >
-    <span>☷</span>
-    <span>Очередь</span>
+    <span>в·</span>
+    <span>РћС‡РµСЂРµРґСЊ</span>
   </button>
 </nav>
 
 <div className="menu-label collection-label">
-  МОЯ КОЛЛЕКЦИЯ
+  РњРћРЇ РљРћР›Р›Р•РљР¦РРЇ
 </div>
 
 <nav>
@@ -1714,22 +1714,22 @@ function cancelDeletePlaylist() {
     className={`nav-item ${activePage === "favorites" ? "active" : ""}`}
     onClick={() => setActivePage("favorites")}
   >
-    <span>♡</span>
-    <span>Избранное</span>
+    <span>в™Ў</span>
+    <span>РР·Р±СЂР°РЅРЅРѕРµ</span>
   </button>
 
   <button
     className={`nav-item ${activePage === "recent" ? "active" : ""}`}
     onClick={() => setActivePage("recent")}
   >
-    <span>◷</span>
-    <span>История</span>
+    <span>в—·</span>
+    <span>РСЃС‚РѕСЂРёСЏ</span>
   </button>
 </nav>
 
         <div className="sidebar-library">
           <div className="sidebar-library-heading">
-            <span>МОЯ МУЗЫКА</span>
+            <span>РњРћРЇ РњРЈР—Р«РљРђ</span>
             <span>{tracks.length}</span>
           </div>
 
@@ -1746,7 +1746,7 @@ function cancelDeletePlaylist() {
                 onClick={() => playTrack(index)}
               >
                 <span className="sidebar-track-icon">
-                  ♫
+                  в™«
                 </span>
 
                 <span>{track.title}</span>
@@ -1756,7 +1756,7 @@ function cancelDeletePlaylist() {
 
           {tracks.length === 0 && (
             <p className="sidebar-empty">
-              Пока пусто
+              РџРѕРєР° РїСѓСЃС‚Рѕ
             </p>
           )}
         </div>
@@ -1769,7 +1769,7 @@ function cancelDeletePlaylist() {
             <small>Music space</small>
           </div>
 
-          <span className="settings">⚙</span>
+          <span className="settings">вљ™</span>
         </div>
       </aside>
 
@@ -1815,15 +1815,15 @@ function cancelDeletePlaylist() {
             </span>
 
             <h1>
-              Твой звук.
+              РўРІРѕР№ Р·РІСѓРє.
               <br />
-              Твои правила.
+              РўРІРѕРё РїСЂР°РІРёР»Р°.
             </h1>
 
             <p>
-              Собирай любимую музыку, создавай плейлисты
+              РЎРѕР±РёСЂР°Р№ Р»СЋР±РёРјСѓСЋ РјСѓР·С‹РєСѓ, СЃРѕР·РґР°РІР°Р№ РїР»РµР№Р»РёСЃС‚С‹
               <br />
-              и погружайся в собственную атмосферу.
+              Рё РїРѕРіСЂСѓР¶Р°Р№СЃСЏ РІ СЃРѕР±СЃС‚РІРµРЅРЅСѓСЋ Р°С‚РјРѕСЃС„РµСЂСѓ.
             </p>
 
             <button
@@ -1835,7 +1835,7 @@ function cancelDeletePlaylist() {
                   ?.click()
               }
             >
-              <span>＋</span> Добавить музыку
+              <span>пј‹</span> Р”РѕР±Р°РІРёС‚СЊ РјСѓР·С‹РєСѓ
             </button>
           </div>
 
@@ -1844,7 +1844,7 @@ function cancelDeletePlaylist() {
             <div className="art-orbit orbit-two" />
 
             <div className="art-disc">
-              <span>猫</span>
+              <span>зЊ«</span>
             </div>
 
             <div className="art-glow" />
@@ -1878,12 +1878,12 @@ function cancelDeletePlaylist() {
 
             <h2>
               {activeTrack?.title ??
-                "Пока ничего не играет"}
+                "РџРѕРєР° РЅРёС‡РµРіРѕ РЅРµ РёРіСЂР°РµС‚"}
             </h2>
 
             <p>
               {activeTrack?.artist ??
-                "Выбери трек из своей библиотеки"}
+                "Р’С‹Р±РµСЂРё С‚СЂРµРє РёР· СЃРІРѕРµР№ Р±РёР±Р»РёРѕС‚РµРєРё"}
             </p>
 
 {activeTrack && (
@@ -1914,7 +1914,7 @@ function cancelDeletePlaylist() {
       </div>
     ) : (
       <p className="now-playing-lyric waiting">
-        Синхронизированный текст пока недоступен
+        РЎРёРЅС…СЂРѕРЅРёР·РёСЂРѕРІР°РЅРЅС‹Р№ С‚РµРєСЃС‚ РїРѕРєР° РЅРµРґРѕСЃС‚СѓРїРµРЅ
       </p>
     )}
   </div>
@@ -1923,8 +1923,8 @@ function cancelDeletePlaylist() {
             {activeTrack && (
               <span className="now-playing-status">
                 {isPlaying
-                  ? "● Сейчас играет"
-                  : "Ⅱ На паузе"}
+                  ? "в—Џ РЎРµР№С‡Р°СЃ РёРіСЂР°РµС‚"
+                  : "в…Ў РќР° РїР°СѓР·Рµ"}
               </span>
             )}
           </div>
@@ -1946,38 +1946,38 @@ function cancelDeletePlaylist() {
 
         <section className="dashboard-stats">
           <div className="stat-card">
-            <div className="stat-icon">♫</div>
+            <div className="stat-icon">в™«</div>
 
             <div>
               <strong>{tracks.length}</strong>
-              <span>Всего треков</span>
+              <span>Р’СЃРµРіРѕ С‚СЂРµРєРѕРІ</span>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon">▤</div>
+            <div className="stat-icon">в–¤</div>
 
             <div>
               <strong>{playlists.length}</strong>
-              <span>Плейлистов</span>
+              <span>РџР»РµР№Р»РёСЃС‚РѕРІ</span>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon">♡</div>
+            <div className="stat-icon">в™Ў</div>
 
             <div>
               <strong>{favoriteTracks.length}</strong>
-              <span>В избранном</span>
+              <span>Р’ РёР·Р±СЂР°РЅРЅРѕРј</span>
             </div>
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon">◷</div>
+            <div className="stat-icon">в—·</div>
 
             <div>
               <strong>{recentTracks.length}</strong>
-              <span>Недавно слушал</span>
+              <span>РќРµРґР°РІРЅРѕ СЃР»СѓС€Р°Р»</span>
             </div>
           </div>
         </section>
@@ -1990,7 +1990,7 @@ function cancelDeletePlaylist() {
               QUICK ACCESS
             </span>
 
-            <h2>Твоя музыка под рукой</h2>
+            <h2>РўРІРѕСЏ РјСѓР·С‹РєР° РїРѕРґ СЂСѓРєРѕР№</h2>
           </div>
 
           <div className="quick-actions-grid">
@@ -2002,27 +2002,27 @@ function cancelDeletePlaylist() {
                   ?.click()
               }
             >
-              <span>＋</span>
-              <strong>Добавить музыку</strong>
-              <small>Загрузить аудиофайлы</small>
+              <span>пј‹</span>
+              <strong>Р”РѕР±Р°РІРёС‚СЊ РјСѓР·С‹РєСѓ</strong>
+              <small>Р—Р°РіСЂСѓР·РёС‚СЊ Р°СѓРґРёРѕС„Р°Р№Р»С‹</small>
             </button>
 
             <button
               type="button"
              onClick={() => setActivePage("favorites")}
             >
-              <span>♡</span>
-              <strong>Избранное</strong>
-              <small>Любимые композиции</small>
+              <span>в™Ў</span>
+              <strong>РР·Р±СЂР°РЅРЅРѕРµ</strong>
+              <small>Р›СЋР±РёРјС‹Рµ РєРѕРјРїРѕР·РёС†РёРё</small>
             </button>
 
             <button
               type="button"
               onClick={() => setActivePage("playlists")}
             >
-              <span>▤</span>
-              <strong>Плейлисты</strong>
-              <small>Твои музыкальные подборки</small>
+              <span>в–¤</span>
+              <strong>РџР»РµР№Р»РёСЃС‚С‹</strong>
+              <small>РўРІРѕРё РјСѓР·С‹РєР°Р»СЊРЅС‹Рµ РїРѕРґР±РѕСЂРєРё</small>
             </button>
           </div>
                </section>
@@ -2038,17 +2038,17 @@ function cancelDeletePlaylist() {
                 LISTENING HISTORY
               </span>
 
-              <h2>Недавно прослушано</h2>
+              <h2>РќРµРґР°РІРЅРѕ РїСЂРѕСЃР»СѓС€Р°РЅРѕ</h2>
             </div>
 
             <span className="text-button">
-              {recentTracks.length} треков
+              {recentTracks.length} С‚СЂРµРєРѕРІ
             </span>
           </div>
 
           {recentTracks.length === 0 ? (
             <p className="empty-message">
-              Здесь появятся треки, которые ты будешь слушать.
+              Р—РґРµСЃСЊ РїРѕСЏРІСЏС‚СЃСЏ С‚СЂРµРєРё, РєРѕС‚РѕСЂС‹Рµ С‚С‹ Р±СѓРґРµС€СЊ СЃР»СѓС€Р°С‚СЊ.
             </p>
           ) : (
             <div className="recent-grid">
@@ -2072,7 +2072,7 @@ function cancelDeletePlaylist() {
                     >
                       {track.icon}
                       <span className="recent-play">
-                        ▶
+                        в–¶
                       </span>
                     </div>
 
@@ -2097,14 +2097,14 @@ function cancelDeletePlaylist() {
                 YOUR COLLECTION
               </span>
 
-              <h2>Моя музыка</h2>
+              <h2>РњРѕСЏ РјСѓР·С‹РєР°</h2>
             </div>
 
             <label
               htmlFor="music-files"
               className="text-button add-files-label"
             >
-              ＋ Добавить файлы
+              пј‹ Р”РѕР±Р°РІРёС‚СЊ С„Р°Р№Р»С‹
             </label>
 
           </div>
@@ -2112,7 +2112,7 @@ function cancelDeletePlaylist() {
 <input
   type="text"
   className="music-search"
-  placeholder="Поиск по названию или исполнителю..."
+  placeholder="РџРѕРёСЃРє РїРѕ РЅР°Р·РІР°РЅРёСЋ РёР»Рё РёСЃРїРѕР»РЅРёС‚РµР»СЋ..."
   value={searchQuery}
   onChange={(event) => setSearchQuery(event.target.value)}
 />
@@ -2120,15 +2120,15 @@ function cancelDeletePlaylist() {
           <div className="track-grid">
             {!isLoaded ? (
               <p className="empty-message">
-                Загружаем музыку...
+                Р—Р°РіСЂСѓР¶Р°РµРј РјСѓР·С‹РєСѓ...
               </p>
             ) : tracks.length === 0 ? (
               <div className="empty-library">
-                <span>♫</span>
-                <h3>Твоя библиотека пока пуста</h3>
+                <span>в™«</span>
+                <h3>РўРІРѕСЏ Р±РёР±Р»РёРѕС‚РµРєР° РїРѕРєР° РїСѓСЃС‚Р°</h3>
 
                 <p>
-                  Добавь аудиофайлы, чтобы начать слушать музыку.
+                  Р”РѕР±Р°РІСЊ Р°СѓРґРёРѕС„Р°Р№Р»С‹, С‡С‚РѕР±С‹ РЅР°С‡Р°С‚СЊ СЃР»СѓС€Р°С‚СЊ РјСѓР·С‹РєСѓ.
                 </p>
 
                 <button
@@ -2140,12 +2140,12 @@ function cancelDeletePlaylist() {
                       ?.click()
                   }
                 >
-                  ＋ Загрузить музыку
+                  пј‹ Р—Р°РіСЂСѓР·РёС‚СЊ РјСѓР·С‹РєСѓ
                 </button>
               </div>
                         ) : filteredTracks.length === 0 ? (
               <p className="empty-message">
-                Ничего не найдено. Попробуй изменить запрос.
+                РќРёС‡РµРіРѕ РЅРµ РЅР°Р№РґРµРЅРѕ. РџРѕРїСЂРѕР±СѓР№ РёР·РјРµРЅРёС‚СЊ Р·Р°РїСЂРѕСЃ.
               </p>
             ) : (
               filteredTracks.map((track) => {
@@ -2171,13 +2171,13 @@ function cancelDeletePlaylist() {
                     <button
                       type="button"
                       className="cover-play"
-                      aria-label="Воспроизвести"
+                      aria-label="Р’РѕСЃРїСЂРѕРёР·РІРµСЃС‚Рё"
                       onClick={(event) => {
                         event.stopPropagation();
                         playTrack(index);
                       }}
                     >
-                      ▶
+                      в–¶
                     </button>
                   </div>
 
@@ -2190,13 +2190,13 @@ function cancelDeletePlaylist() {
                   <button
   type="button"
   className="favorite-button"
-  title="Редактировать трек"
+  title="Р РµРґР°РєС‚РёСЂРѕРІР°С‚СЊ С‚СЂРµРє"
   onClick={(event) => {
     event.stopPropagation();
     openTrackEditModal(track);
   }}
 >
-  ✎
+  вњЋ
 </button>
                     <button
                       type="button"
@@ -2205,52 +2205,52 @@ function cancelDeletePlaylist() {
                           ? "active"
                           : ""
                       }`}
-                      title="Избранное"
+                      title="РР·Р±СЂР°РЅРЅРѕРµ"
                       onClick={(event) => {
                         event.stopPropagation();
                         toggleFavorite(track.id);
                       }}
                     >
                       {favorites.includes(track.id)
-                        ? "♥"
-                        : "♡"}
+                        ? "в™Ґ"
+                        : "в™Ў"}
                     </button>
 
                     <button
                       type="button"
                       className="favorite-button"
-                      title="Добавить в плейлист"
+                      title="Р”РѕР±Р°РІРёС‚СЊ РІ РїР»РµР№Р»РёСЃС‚"
                       onClick={(event) => {
                         event.stopPropagation();
                         addTrackToPlaylist(track.id);
                       }}
                     >
-                      ＋
+                      пј‹
                     </button>
 
                     <button
                       type="button"
                       className="favorite-button"
-                      title="Добавить в очередь"
+                      title="Р”РѕР±Р°РІРёС‚СЊ РІ РѕС‡РµСЂРµРґСЊ"
                       onClick={(event) => {
                         event.stopPropagation();
                         addToPlaybackQueue(track.id);
                       }}
                     >
-                      ☷
+                      в·
                     </button>
                   </div>
 
                     <button
   type="button"
   className="favorite-button"
-  title="Удалить трек"
+  title="РЈРґР°Р»РёС‚СЊ С‚СЂРµРє"
   onClick={(event) => {
     event.stopPropagation();
     setTrackToDelete(track.id);
   }}
 >
-  🗑
+  рџ—‘
 </button>
 
                   <span className="track-number">
@@ -2274,11 +2274,11 @@ function cancelDeletePlaylist() {
                 YOUR MIXES
               </span>
 
-              <h2>Плейлисты</h2>
+              <h2>РџР»РµР№Р»РёСЃС‚С‹</h2>
             </div>
 
             <span className="text-button">
-              {playlists.length} подборок
+              {playlists.length} РїРѕРґР±РѕСЂРѕРє
             </span>
           </div>
 
@@ -2287,13 +2287,13 @@ function cancelDeletePlaylist() {
             className="primary-button"
             onClick={openPlaylistModal}
           >
-            ＋ Создать плейлист
+            пј‹ РЎРѕР·РґР°С‚СЊ РїР»РµР№Р»РёСЃС‚
           </button>
 
           {playlists.length > 0 && (
             <div className="playlist-selector">
               <label htmlFor="playlist-select">
-                Плейлист для добавления треков
+                РџР»РµР№Р»РёСЃС‚ РґР»СЏ РґРѕР±Р°РІР»РµРЅРёСЏ С‚СЂРµРєРѕРІ
               </label>
 
               <select
@@ -2304,7 +2304,7 @@ function cancelDeletePlaylist() {
                 }
               >
                 <option value="">
-                  Выбрать плейлист
+                  Р’С‹Р±СЂР°С‚СЊ РїР»РµР№Р»РёСЃС‚
                 </option>
 
                 {playlists.map((playlist) => (
@@ -2321,7 +2321,7 @@ function cancelDeletePlaylist() {
 
           {playlists.length === 0 ? (
             <p className="empty-message">
-              Создай свой первый плейлист.
+              РЎРѕР·РґР°Р№ СЃРІРѕР№ РїРµСЂРІС‹Р№ РїР»РµР№Р»РёСЃС‚.
             </p>
           ) : (
             <div className="playlist-list">
@@ -2349,11 +2349,11 @@ function cancelDeletePlaylist() {
                         {playlist.coverImage ? (
                           <img
                             src={playlist.coverImage}
-                            alt={`Обложка ${playlist.name}`}
+                            alt={`РћР±Р»РѕР¶РєР° ${playlist.name}`}
                           />
                         ) : (
                           <>
-                            <span>♫</span>
+                            <span>в™«</span>
                             <div className="playlist-art-circle" />
                             <div className="playlist-art-circle second" />
                           </>
@@ -2368,7 +2368,7 @@ function cancelDeletePlaylist() {
                         )}
 
                         <span>
-                          {playlistTracks.length} треков
+                          {playlistTracks.length} С‚СЂРµРєРѕРІ
                         </span>
                       </div>
 
@@ -2380,33 +2380,33 @@ function cancelDeletePlaylist() {
                         }
                         disabled={playlistTracks.length === 0}
                       >
-                        ▶ Слушать
+                        в–¶ РЎР»СѓС€Р°С‚СЊ
                       </button>
                       
                         <button
   type="button"
   className="playlist-edit"
-  title="Редактировать плейлист"
+  title="Р РµРґР°РєС‚РёСЂРѕРІР°С‚СЊ РїР»РµР№Р»РёСЃС‚"
   onClick={() => editPlaylist(playlist)}
 >
-  ✎
+  вњЋ
 </button>
 
                       <button
                         type="button"
                         className="playlist-delete"
-                        title="Удалить плейлист"
+                        title="РЈРґР°Р»РёС‚СЊ РїР»РµР№Р»РёСЃС‚"
                         onClick={() =>
                           deletePlaylist(playlist.id)
                         }
                       >
-                        ✕
+                        вњ•
                       </button>
                     </div>
 
                     {playlistTracks.length === 0 ? (
                       <p className="empty-message">
-                        Добавь треки кнопкой ＋ в библиотеке.
+                        Р”РѕР±Р°РІСЊ С‚СЂРµРєРё РєРЅРѕРїРєРѕР№ пј‹ РІ Р±РёР±Р»РёРѕС‚РµРєРµ.
                       </p>
                     ) : (
                       <div className="playlist-tracks">
@@ -2458,7 +2458,7 @@ function cancelDeletePlaylist() {
                               <button
                                 type="button"
                                 className="playlist-remove"
-                                title="Убрать из плейлиста"
+                                title="РЈР±СЂР°С‚СЊ РёР· РїР»РµР№Р»РёСЃС‚Р°"
                                 onClick={() =>
                                   removeTrackFromPlaylist(
                                     playlist.id,
@@ -2466,7 +2466,7 @@ function cancelDeletePlaylist() {
                                   )
                                 }
                               >
-                                ✕
+                                вњ•
                               </button>
                             </div>
                           );
@@ -2489,7 +2489,7 @@ function cancelDeletePlaylist() {
                 UP NEXT
               </span>
 
-              <h2>Очередь воспроизведения</h2>
+              <h2>РћС‡РµСЂРµРґСЊ РІРѕСЃРїСЂРѕРёР·РІРµРґРµРЅРёСЏ</h2>
             </div>
 
             <button
@@ -2498,13 +2498,13 @@ function cancelDeletePlaylist() {
               onClick={clearPlaybackQueue}
               disabled={playbackQueue.length === 0}
             >
-              Очистить
+              РћС‡РёСЃС‚РёС‚СЊ
             </button>
           </div>
 
           {upcomingTracks.length === 0 ? (
             <p className="empty-message">
-              Очередь пуста. Добавь треки кнопкой ☷.
+              РћС‡РµСЂРµРґСЊ РїСѓСЃС‚Р°. Р”РѕР±Р°РІСЊ С‚СЂРµРєРё РєРЅРѕРїРєРѕР№ в·.
             </p>
           ) : (
             <div className="playlist-tracks">
@@ -2547,12 +2547,12 @@ function cancelDeletePlaylist() {
                       type="button"
                       className="queue-move"
                       disabled={index === 0}
-                      title="Переместить выше"
+                      title="РџРµСЂРµРјРµСЃС‚РёС‚СЊ РІС‹С€Рµ"
                       onClick={() =>
                         moveQueueTrack(index, -1)
                       }
                     >
-                      ↑
+                      в†‘
                     </button>
 
                     <button
@@ -2561,23 +2561,23 @@ function cancelDeletePlaylist() {
                       disabled={
                         index === playbackQueue.length - 1
                       }
-                      title="Переместить ниже"
+                      title="РџРµСЂРµРјРµСЃС‚РёС‚СЊ РЅРёР¶Рµ"
                       onClick={() =>
                         moveQueueTrack(index, 1)
                       }
                     >
-                      ↓
+                      в†“
                     </button>
 
                     <button
                       type="button"
                       className="playlist-remove"
-                      title="Убрать из очереди"
+                      title="РЈР±СЂР°С‚СЊ РёР· РѕС‡РµСЂРµРґРё"
                       onClick={() =>
                         removeFromPlaybackQueue(id)
                       }
                     >
-                      ✕
+                      вњ•
                     </button>
                   </div>
                 );
@@ -2595,18 +2595,18 @@ function cancelDeletePlaylist() {
                 YOUR FAVORITES
               </span>
 
-              <h2>Избранное</h2>
+              <h2>РР·Р±СЂР°РЅРЅРѕРµ</h2>
             </div>
 
             <span className="text-button">
-              {favoriteTracks.length} треков
+              {favoriteTracks.length} С‚СЂРµРєРѕРІ
             </span>
           </div>
 
           <div className="track-grid">
             {favoriteTracks.length === 0 ? (
               <p className="empty-message">
-                Здесь появятся песни, которые ты добавишь в избранное.
+                Р—РґРµСЃСЊ РїРѕСЏРІСЏС‚СЃСЏ РїРµСЃРЅРё, РєРѕС‚РѕСЂС‹Рµ С‚С‹ РґРѕР±Р°РІРёС€СЊ РІ РёР·Р±СЂР°РЅРЅРѕРµ.
               </p>
             ) : (
               favoriteTracks.map((track) => {
@@ -2637,7 +2637,7 @@ function cancelDeletePlaylist() {
                           playTrack(index);
                         }}
                       >
-                        ▶
+                        в–¶
                       </button>
                     </div>
 
@@ -2654,7 +2654,7 @@ function cancelDeletePlaylist() {
                         toggleFavorite(track.id);
                       }}
                     >
-                      ♥
+                      в™Ґ
                     </button>
                   </article>
                 );
@@ -2673,7 +2673,7 @@ function cancelDeletePlaylist() {
                 MUSIC SOURCES
               </span>
 
-              <h2>Источники музыки</h2>
+              <h2>РСЃС‚РѕС‡РЅРёРєРё РјСѓР·С‹РєРё</h2>
             </div>
           </div>
 
@@ -2687,21 +2687,21 @@ function cancelDeletePlaylist() {
                   ?.click()
               }
             >
-              <span className="source-icon">♫</span>
+              <span className="source-icon">в™«</span>
 
               <span className="source-card-info">
-                <strong>Мои файлы</strong>
+                <strong>РњРѕРё С„Р°Р№Р»С‹</strong>
                 <small>
-                  Локальная музыкальная коллекция
+                  Р›РѕРєР°Р»СЊРЅР°СЏ РјСѓР·С‹РєР°Р»СЊРЅР°СЏ РєРѕР»Р»РµРєС†РёСЏ
                 </small>
               </span>
 
-              <span>→</span>
+              <span>в†’</span>
             </button>
           </div>
 
           <p className="source-note">
-            Сейчас доступны аудиофайлы, загруженные в библиотеку.
+            РЎРµР№С‡Р°СЃ РґРѕСЃС‚СѓРїРЅС‹ Р°СѓРґРёРѕС„Р°Р№Р»С‹, Р·Р°РіСЂСѓР¶РµРЅРЅС‹Рµ РІ Р±РёР±Р»РёРѕС‚РµРєСѓ.
           </p>
                 </section>
 
@@ -2733,8 +2733,8 @@ function cancelDeletePlaylist() {
 
                 <h2>
   {editingPlaylistId
-    ? "Редактировать плейлист"
-    : "Новый плейлист"}
+    ? "Р РµРґР°РєС‚РёСЂРѕРІР°С‚СЊ РїР»РµР№Р»РёСЃС‚"
+    : "РќРѕРІС‹Р№ РїР»РµР№Р»РёСЃС‚"}
 </h2>
               </div>
 
@@ -2742,9 +2742,9 @@ function cancelDeletePlaylist() {
                 type="button"
                 className="playlist-modal-close"
                 onClick={closePlaylistModal}
-                aria-label="Закрыть"
+                aria-label="Р—Р°РєСЂС‹С‚СЊ"
               >
-                ✕
+                вњ•
               </button>
             </div>
 
@@ -2752,29 +2752,29 @@ function cancelDeletePlaylist() {
               <label
                 htmlFor="playlist-cover-upload"
                 className="playlist-modal-cover"
-                title="Добавить обложку"
+                title="Р”РѕР±Р°РІРёС‚СЊ РѕР±Р»РѕР¶РєСѓ"
               >
                 {playlistCoverImage ? (
                   <img
                     src={playlistCoverImage}
-                    alt="Предпросмотр обложки"
+                    alt="РџСЂРµРґРїСЂРѕСЃРјРѕС‚СЂ РѕР±Р»РѕР¶РєРё"
                   />
                 ) : (
                   <span className="playlist-modal-cover-placeholder">
-                    <strong>＋</strong>
-                    <small>Добавить обложку</small>
+                    <strong>пј‹</strong>
+                    <small>Р”РѕР±Р°РІРёС‚СЊ РѕР±Р»РѕР¶РєСѓ</small>
                   </span>
                 )}
               </label>
 
               <div className="playlist-modal-cover-info">
-                <strong>Обложка плейлиста</strong>
+                <strong>РћР±Р»РѕР¶РєР° РїР»РµР№Р»РёСЃС‚Р°</strong>
 
                 <span>
-                  Нажми на квадрат, чтобы выбрать изображение.
+                  РќР°Р¶РјРё РЅР° РєРІР°РґСЂР°С‚, С‡С‚РѕР±С‹ РІС‹Р±СЂР°С‚СЊ РёР·РѕР±СЂР°Р¶РµРЅРёРµ.
                 </span>
 
-                <small>JPG, PNG или WEBP · до 500 КБ</small>
+                <small>JPG, PNG РёР»Рё WEBP В· РґРѕ 500 РљР‘</small>
 
                 {playlistCoverImage && (
                   <button
@@ -2784,7 +2784,7 @@ function cancelDeletePlaylist() {
                       setPlaylistCoverImage("")
                     }
                   >
-                    Удалить обложку
+                    РЈРґР°Р»РёС‚СЊ РѕР±Р»РѕР¶РєСѓ
                   </button>
                 )}
               </div>
@@ -2805,12 +2805,12 @@ function cancelDeletePlaylist() {
             />
 
             <label className="playlist-modal-label">
-              Название
+              РќР°Р·РІР°РЅРёРµ
 
               <input
                 className="playlist-modal-input"
                 type="text"
-                placeholder="Например, любимые треки"
+                placeholder="РќР°РїСЂРёРјРµСЂ, Р»СЋР±РёРјС‹Рµ С‚СЂРµРєРё"
                 value={playlistName}
                 onChange={(event) =>
                   setPlaylistName(event.target.value)
@@ -2822,11 +2822,11 @@ function cancelDeletePlaylist() {
             </label>
 
             <label className="playlist-modal-label">
-              Описание
+              РћРїРёСЃР°РЅРёРµ
 
               <textarea
                 className="playlist-modal-textarea"
-                placeholder="Расскажи, какая музыка собрана в этом плейлисте..."
+                placeholder="Р Р°СЃСЃРєР°Р¶Рё, РєР°РєР°СЏ РјСѓР·С‹РєР° СЃРѕР±СЂР°РЅР° РІ СЌС‚РѕРј РїР»РµР№Р»РёСЃС‚Рµ..."
                 value={playlistDescription}
                 onChange={(event) =>
                   setPlaylistDescription(event.target.value)
@@ -2842,7 +2842,7 @@ function cancelDeletePlaylist() {
                 className="secondary-button"
                 onClick={closePlaylistModal}
               >
-                Отмена
+                РћС‚РјРµРЅР°
               </button>
 
               <button
@@ -2850,8 +2850,8 @@ function cancelDeletePlaylist() {
                 className="primary-button"
               >
               {editingPlaylistId
-  ? "Сохранить изменения"
-  : "Создать плейлист"}
+  ? "РЎРѕС…СЂР°РЅРёС‚СЊ РёР·РјРµРЅРµРЅРёСЏ"
+  : "РЎРѕР·РґР°С‚СЊ РїР»РµР№Р»РёСЃС‚"}
               </button>
             </div>
           </form>
@@ -2873,21 +2873,21 @@ function cancelDeletePlaylist() {
       <div className="playlist-modal-header">
         <div>
           <span className="section-kicker">YOUR MUSIC</span>
-          <h2>Редактировать трек</h2>
+          <h2>Р РµРґР°РєС‚РёСЂРѕРІР°С‚СЊ С‚СЂРµРє</h2>
         </div>
 
         <button
           type="button"
           className="playlist-modal-close"
           onClick={closeTrackEditModal}
-          aria-label="Закрыть"
+          aria-label="Р—Р°РєСЂС‹С‚СЊ"
         >
-          ✕
+          вњ•
         </button>
       </div>
 
       <label className="playlist-modal-label">
-        Название
+        РќР°Р·РІР°РЅРёРµ
         <input
           className="playlist-modal-input"
           type="text"
@@ -2901,7 +2901,7 @@ function cancelDeletePlaylist() {
       </label>
 
       <label className="playlist-modal-label">
-        Исполнитель
+        РСЃРїРѕР»РЅРёС‚РµР»СЊ
         <input
           className="playlist-modal-input"
           type="text"
@@ -2920,11 +2920,11 @@ function cancelDeletePlaylist() {
           className="secondary-button"
           onClick={closeTrackEditModal}
         >
-          Отмена
+          РћС‚РјРµРЅР°
         </button>
 
         <button type="submit" className="primary-button">
-          Сохранить
+          РЎРѕС…СЂР°РЅРёС‚СЊ
         </button>
       </div>
     </form>
@@ -2948,10 +2948,10 @@ function cancelDeletePlaylist() {
               DELETE PLAYLIST
             </span>
 
-            <h2>Удалить плейлист?</h2>
+            <h2>РЈРґР°Р»РёС‚СЊ РїР»РµР№Р»РёСЃС‚?</h2>
 
             <p>
-              Плейлист будет удалён. Это действие нельзя отменить.
+              РџР»РµР№Р»РёСЃС‚ Р±СѓРґРµС‚ СѓРґР°Р»С‘РЅ. Р­С‚Рѕ РґРµР№СЃС‚РІРёРµ РЅРµР»СЊР·СЏ РѕС‚РјРµРЅРёС‚СЊ.
             </p>
 
             <div className="delete-modal-actions">
@@ -2960,7 +2960,7 @@ function cancelDeletePlaylist() {
                 className="secondary-button"
                 onClick={cancelDeletePlaylist}
               >
-                Отмена
+                РћС‚РјРµРЅР°
               </button>
 
               <button
@@ -2968,7 +2968,7 @@ function cancelDeletePlaylist() {
                 className="delete-confirm-button"
                 onClick={confirmDeletePlaylist}
               >
-                Удалить
+                РЈРґР°Р»РёС‚СЊ
               </button>
             </div>
           </div>
@@ -2992,12 +2992,12 @@ function cancelDeletePlaylist() {
               DELETE TRACK
             </span>
 
-            <h2>Удалить трек?</h2>
+            <h2>РЈРґР°Р»РёС‚СЊ С‚СЂРµРє?</h2>
 
             <p>
-              Ты действительно хочешь удалить
-              «{tracks.find((track) => track.id === trackToDelete)?.title}»?
-              Это действие нельзя отменить.
+              РўС‹ РґРµР№СЃС‚РІРёС‚РµР»СЊРЅРѕ С…РѕС‡РµС€СЊ СѓРґР°Р»РёС‚СЊ
+              В«{tracks.find((track) => track.id === trackToDelete)?.title}В»?
+              Р­С‚Рѕ РґРµР№СЃС‚РІРёРµ РЅРµР»СЊР·СЏ РѕС‚РјРµРЅРёС‚СЊ.
             </p>
 
             <div className="delete-modal-actions">
@@ -3006,7 +3006,7 @@ function cancelDeletePlaylist() {
                 className="secondary-button"
                 onClick={() => setTrackToDelete(null)}
               >
-                Отмена
+                РћС‚РјРµРЅР°
               </button>
 
               <button
@@ -3020,7 +3020,7 @@ function cancelDeletePlaylist() {
   setTrackToDelete(null);
 }}
               >
-                Удалить
+                РЈРґР°Р»РёС‚СЊ
               </button>
             </div>
           </div>
@@ -3053,7 +3053,7 @@ function cancelDeletePlaylist() {
           className="playlist-modal-close"
           onClick={() => setIsLyricsOpen(false)}
         >
-          ✕
+          вњ•
         </button>
       </div>
 
@@ -3063,7 +3063,7 @@ function cancelDeletePlaylist() {
   onClick={findLyrics}
   disabled={lyricsLoading}
 >
-  {lyricsLoading ? "Ищу..." : "Найти текст автоматически"}
+  {lyricsLoading ? "РС‰Сѓ..." : "РќР°Р№С‚Рё С‚РµРєСЃС‚ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё"}
 </button>
 
 {lyricsMessage && (
@@ -3087,7 +3087,7 @@ function cancelDeletePlaylist() {
   ) : (
     <textarea
       className="playlist-modal-textarea lyrics-textarea"
-      placeholder="Вставь сюда текст песни..."
+      placeholder="Р’СЃС‚Р°РІСЊ СЃСЋРґР° С‚РµРєСЃС‚ РїРµСЃРЅРё..."
       value={lyricsDraft}
       onChange={(event) => setLyricsDraft(event.target.value)}
       rows={12}
@@ -3101,7 +3101,7 @@ function cancelDeletePlaylist() {
           className="secondary-button"
           onClick={() => setIsLyricsOpen(false)}
         >
-          Закрыть
+          Р—Р°РєСЂС‹С‚СЊ
         </button>
 
         <button
@@ -3109,7 +3109,7 @@ function cancelDeletePlaylist() {
           className="primary-button"
           onClick={saveLyrics}
         >
-          Сохранить текст
+          РЎРѕС…СЂР°РЅРёС‚СЊ С‚РµРєСЃС‚
         </button>
       </div>
     </div>
@@ -3124,18 +3124,18 @@ function cancelDeletePlaylist() {
               activeTrack?.color ?? ""
             }`}
           >
-            {activeTrack?.icon ?? "猫"}
+            {activeTrack?.icon ?? "зЊ«"}
           </div>
 
           <div className="now-playing-info">
             <strong>
               {activeTrack?.title ??
-                "Ничего не воспроизводится"}
+                "РќРёС‡РµРіРѕ РЅРµ РІРѕСЃРїСЂРѕРёР·РІРѕРґРёС‚СЃСЏ"}
             </strong>
 
             <small>
               {activeTrack?.artist ??
-                "Выбери трек из своей библиотеки"}
+                "Р’С‹Р±РµСЂРё С‚СЂРµРє РёР· СЃРІРѕРµР№ Р±РёР±Р»РёРѕС‚РµРєРё"}
             </small>
           </div>
 
@@ -3153,12 +3153,12 @@ function cancelDeletePlaylist() {
                 toggleFavorite(activeTrack.id);
               }
             }}
-            title="Избранное"
+            title="РР·Р±СЂР°РЅРЅРѕРµ"
           >
             {activeTrack &&
             favorites.includes(activeTrack?.id ?? "")
-              ? "♥"
-              : "♡"}
+              ? "в™Ґ"
+              : "в™Ў"}
           </button>
         </div>
 
@@ -3171,18 +3171,18 @@ function cancelDeletePlaylist() {
               className={
                 isShuffle ? "control-active" : ""
               }
-              title="Перемешивание"
+              title="РџРµСЂРµРјРµС€РёРІР°РЅРёРµ"
               onClick={toggleShuffle}
             >
-              ⇄
+              в‡„
             </button>
 
             <button
               type="button"
-              title="Предыдущий трек"
+              title="РџСЂРµРґС‹РґСѓС‰РёР№ С‚СЂРµРє"
               onClick={previousTrack}
             >
-              |◀
+              |в—Ђ
             </button>
 
             <button
@@ -3191,15 +3191,15 @@ function cancelDeletePlaylist() {
               onClick={togglePlay}
               disabled={tracks.length === 0}
             >
-              {isPlaying ? "Ⅱ" : "▶"}
+              {isPlaying ? "в…Ў" : "в–¶"}
             </button>
 
             <button
               type="button"
-              title="Следующий трек"
+              title="РЎР»РµРґСѓСЋС‰РёР№ С‚СЂРµРє"
               onClick={nextTrack}
             >
-              ▶|
+              в–¶|
             </button>
 
             <button
@@ -3211,18 +3211,18 @@ function cancelDeletePlaylist() {
               }
               title={
                 repeatMode === "off"
-                  ? "Повтор выключен"
+                  ? "РџРѕРІС‚РѕСЂ РІС‹РєР»СЋС‡РµРЅ"
                   : repeatMode === "all"
-                  ? "Повтор очереди"
-                  : "Повтор одного трека"
+                  ? "РџРѕРІС‚РѕСЂ РѕС‡РµСЂРµРґРё"
+                  : "РџРѕРІС‚РѕСЂ РѕРґРЅРѕРіРѕ С‚СЂРµРєР°"
               }
               onClick={toggleRepeat}
             >
-              {repeatMode === "one" ? "↻¹" : "↻"}
+              {repeatMode === "one" ? "в†»В№" : "в†»"}
             </button>
           <button
              type="button"
-             title="Текст песни"
+             title="РўРµРєСЃС‚ РїРµСЃРЅРё"
              disabled={!activeTrack}
              onClick={openLyrics}
           >
@@ -3230,10 +3230,10 @@ function cancelDeletePlaylist() {
             </button>
             <button
               type="button"
-              title="Остановить"
+              title="РћСЃС‚Р°РЅРѕРІРёС‚СЊ"
               onClick={stopPlayback}
             >
-              ■
+              в– 
             </button>
           </div>
 
@@ -3262,7 +3262,7 @@ function cancelDeletePlaylist() {
         {/* VOLUME */}
 
         <div className="volume">
-          <span>♫</span>
+          <span>в™«</span>
 
           <input
             type="range"
@@ -3327,12 +3327,12 @@ function cancelDeletePlaylist() {
 
   if (audio?.error) {
     console.error(
-      "Ошибка воспроизведения аудио:",
+      "РћС€РёР±РєР° РІРѕСЃРїСЂРѕРёР·РІРµРґРµРЅРёСЏ Р°СѓРґРёРѕ:",
       audio.error.message
     );
 
     alert(
-      "Не удалось воспроизвести аудиофайл. Возможно, файл повреждён или имеет неподдерживаемый формат."
+      "РќРµ СѓРґР°Р»РѕСЃСЊ РІРѕСЃРїСЂРѕРёР·РІРµСЃС‚Рё Р°СѓРґРёРѕС„Р°Р№Р». Р’РѕР·РјРѕР¶РЅРѕ, С„Р°Р№Р» РїРѕРІСЂРµР¶РґС‘РЅ РёР»Рё РёРјРµРµС‚ РЅРµРїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Р№ С„РѕСЂРјР°С‚."
     );
   }
 }}
