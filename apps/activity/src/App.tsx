@@ -268,7 +268,7 @@ const [trackArtistDraft, setTrackArtistDraft] =
   React.useState<string | null>(null);
 
 const API_URL = isDiscordActivity
-  ? "/.proxy"
+  ? ""
   : import.meta.env.VITE_API_URL || "";
 
 async function apiRequest(
