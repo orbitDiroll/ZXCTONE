@@ -131,27 +131,58 @@ app.get("/api/tracks", async (req, res) => {
 
     const tracks = await Promise.all(
       (data ?? []).map(async (track) => {
-        const { data: signed, error: signedError } =
-          await supabase.storage
-            .from("music")
-            .createSignedUrl(track.storage_path, 3600);
-
-        if (signedError) throw signedError;
 
         return {
-          id: track.id,
-          title: track.title,
-          artist: track.artist,
-          file_size: track.file_size,
-          created_at: track.created_at,
-          url: signed.signedUrl,
-        };
+  id: track.id,
+  title: track.title,
+  artist: track.artist,
+  file_size: track.file_size,
+  created_at: track.created_at,
+};
       })
     );
 
     res.json({ tracks });
   } catch {
     res.status(500).json({ error: "Не удалось загрузить библиотеку" });
+  }
+});
+
+// Получить аудиофайл трека через сервер
+app.get("/api/tracks/:id/audio", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  try {
+    const { data: track, error: findError } = await supabase
+      .from("tracks")
+      .select("id, storage_path")
+      .eq("id", req.params.id)
+      .eq("discord_user_id", discordUserId)
+      .maybeSingle();
+
+    if (findError) throw findError;
+
+    if (!track) {
+      res.status(404).json({ error: "Трек не найден" });
+      return;
+    }
+
+    const { data: file, error: downloadError } = await supabase.storage
+      .from("music")
+      .download(track.storage_path);
+
+    if (downloadError) throw downloadError;
+
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Length", String(file.size));
+    res.setHeader("Cache-Control", "private, no-store");
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    res.send(buffer);
+  } catch (error) {
+    console.error("Ошибка получения аудио:", error);
+    res.status(500).json({ error: "Не удалось получить аудиофайл" });
   }
 });
 
@@ -224,6 +255,57 @@ console.log("Storage upload:", {
       res.status(500).json({ error: "Не удалось сохранить трек" });
     }
   });
+});
+
+
+
+// Редактировать название и исполнителя трека
+app.patch("/api/tracks/:id", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  try {
+    const { title, artist } = req.body ?? {};
+
+    if (
+      typeof title !== "string" ||
+      typeof artist !== "string" ||
+      !title.trim() ||
+      !artist.trim() ||
+      title.length > 200 ||
+      artist.length > 200
+    ) {
+      res.status(400).json({
+        error: "Название и исполнитель должны содержать от 1 до 200 символов",
+      });
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("tracks")
+      .update({
+        title: title.trim(),
+        artist: artist.trim(),
+      })
+      .eq("id", req.params.id)
+      .eq("discord_user_id", discordUserId)
+      .select("id, title, artist")
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!data) {
+      res.status(404).json({ error: "Трек не найден" });
+      return;
+    }
+
+    res.json({ track: data });
+  } catch (error) {
+    console.error("Ошибка редактирования трека:", error);
+    res.status(500).json({
+      error: "Не удалось изменить трек",
+    });
+  }
 });
 
 // Удалить трек только из своей библиотеки
