@@ -344,6 +344,13 @@ async function connectToVoiceChannel(
   return state;
 }
 
+function deleteReplyLater(
+  interaction: { deleteReply: () => Promise<unknown> }
+) {
+  setTimeout(() => {
+    void interaction.deleteReply().catch(() => {});
+  }, 10_000);
+}
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`🎵 ${readyClient.user.tag} успешно запущен!`);
@@ -504,12 +511,14 @@ return;
     await interaction.editReply(
       "Бот подключился к голосовому каналу!"
     );
+    deleteReplyLater(interaction);
   } catch (error) {
     await interaction.editReply(
       error instanceof Error
         ? error.message
         : "Не удалось подключиться."
     );
+    deleteReplyLater(interaction);
   }
 
   return;
@@ -525,9 +534,10 @@ if (interaction.commandName === "play") {
     const results = await searchYouTube(song);
 
     if (results.length === 0) {
-      await interaction.editReply("Ничего не найдено.");
-      return;
-    }
+  await interaction.editReply("Ничего не найдено.");
+  deleteReplyLater(interaction);
+  return;
+}
 
     const embed = new EmbedBuilder()
       .setColor(0x1DB954)
@@ -560,10 +570,13 @@ await interaction.editReply({
   embeds: [embed],
   components: [buttons],
 });
+
+deleteReplyLater(interaction);
   } catch (error) {
-    console.error("Ошибка поиска YouTube:", error);
-    await interaction.editReply("Ошибка поиска YouTube. Проверь API.");
-  }
+  console.error("Ошибка поиска YouTube:", error);
+  await interaction.editReply("Ошибка поиска YouTube. Проверь API.");
+  deleteReplyLater(interaction);
+}
 
   return;
 }
@@ -578,6 +591,7 @@ await interaction.editReply({
         ? "⏸️ Музыка поставлена на паузу."
         : "Сейчас музыку нельзя поставить на паузу."
     );
+      deleteReplyLater(interaction);
     return;
   }
 
@@ -591,6 +605,7 @@ await interaction.editReply({
         ? "▶️ Воспроизведение продолжено."
         : "Сейчас нечего продолжать."
     );
+      deleteReplyLater(interaction);
     return;
   }
 
@@ -604,6 +619,7 @@ await interaction.editReply({
         ? "⏭️ Переключаю на следующий трек."
         : "Сейчас нечего пропускать."
     );
+      deleteReplyLater(interaction);
     return;
   }
 
@@ -622,6 +638,7 @@ await interaction.editReply({
         ? `🔊 Громкость установлена на ${value}%.`
         : "Сначала запусти музыку командой /play."
     );
+      deleteReplyLater(interaction);
     return;
   }
   if (interaction.commandName === "queue") {
@@ -630,9 +647,10 @@ await interaction.editReply({
     const tracks = getQueue(interaction.guildId);
 
     if (tracks.length === 0) {
-      await interaction.reply("🎵 Очередь пока пустая!");
-      return;
-    }
+  await interaction.reply("🎵 Очередь пока пустая!");
+  deleteReplyLater(interaction);
+  return;
+}
 
     const description = tracks
       .map((track, index) =>
@@ -647,6 +665,7 @@ await interaction.editReply({
         description,
       }],
     });
+    deleteReplyLater(interaction);
   }
 });
 
