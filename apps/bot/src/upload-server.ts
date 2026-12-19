@@ -146,6 +146,174 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+// Найти обложку композиции через iTunes
+app.get("/api/covers/search", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  try {
+    const title = String(req.query.title || "").trim();
+    const artist = String(req.query.artist || "").trim();
+
+    if (!title || !artist) {
+      res.status(400).json({ error: "Укажи название и исполнителя" });
+      return;
+    }
+
+    const params = new URLSearchParams({
+      term: `${artist} ${title}`,
+      entity: "song",
+      limit: "5",
+    });
+
+    const response = await fetch(
+      `https://itunes.apple.com/search?${params}`
+    );
+
+    if (!response.ok) {
+      res.status(502).json({ error: "Сервис поиска обложек недоступен" });
+      return;
+    }
+
+    const data = await response.json() as {
+      results?: Array<{
+        artworkUrl100?: string;
+        trackName?: string;
+        artistName?: string;
+      }>;
+    };
+
+    const results = (data.results || [])
+      .filter((item) => item.artworkUrl100)
+      .map((item) => ({
+        imageUrl: item.artworkUrl100,
+        title: item.trackName,
+        artist: item.artistName,
+      }));
+
+    res.json({ results });
+  } catch (error) {
+    console.error("Ошибка поиска обложки:", error);
+    res.status(500).json({ error: "Не удалось найти обложку" });
+  }
+});
+
+// Сохранить автоматически найденную обложку
+app.post("/api/tracks/:id/auto-cover", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  let newCoverPath: string | null = null;
+
+  try {
+    const imageUrl = req.body?.imageUrl;
+
+    if (
+      typeof imageUrl !== "string" ||
+      !imageUrl.startsWith("https://")
+    ) {
+      res.status(400).json({ error: "Некорректная ссылка на обложку" });
+      return;
+    }
+
+    const { data: track, error: findError } = await supabase
+      .from("tracks")
+      .select("id, cover_path, cover_source")
+      .eq("id", req.params.id)
+      .eq("discord_user_id", discordUserId)
+      .maybeSingle();
+
+    if (findError) throw findError;
+
+    if (!track) {
+      res.status(404).json({ error: "Трек не найден" });
+      return;
+    }
+
+    if (track.cover_source === "manual") {
+      res.json({ success: true, skipped: true });
+      return;
+    }
+
+    const imageResponse = await fetch(imageUrl);
+
+    if (!imageResponse.ok) {
+      res.status(502).json({ error: "Не удалось загрузить изображение" });
+      return;
+    }
+
+    const contentType = imageResponse.headers.get("content-type")?.split(";")[0];
+
+    const extensionByMime: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+
+    const extension = contentType
+      ? extensionByMime[contentType]
+      : undefined;
+
+    if (!extension) {
+      res.status(400).json({ error: "Неподдерживаемый формат изображения" });
+      return;
+    }
+
+    const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+
+    if (imageBuffer.length > 5 * 1024 * 1024) {
+      res.status(400).json({ error: "Изображение слишком большое" });
+      return;
+    }
+
+    newCoverPath = `${discordUserId}/${randomUUID()}.${extension}`;
+
+    const { error: storageError } = await supabase.storage
+      .from("covers")
+      .upload(newCoverPath, imageBuffer, {
+        contentType,
+        upsert: false,
+      });
+
+    if (storageError) throw storageError;
+
+    const { data: updatedTrack, error: updateError } = await supabase
+      .from("tracks")
+      .update({
+        cover_path: newCoverPath,
+        cover_source: "automatic",
+      })
+      .eq("id", track.id)
+      .eq("discord_user_id", discordUserId)
+      .neq("cover_source", "manual")
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw updateError;
+
+    if (!updatedTrack) {
+      await supabase.storage.from("covers").remove([newCoverPath]);
+      newCoverPath = null;
+
+      res.json({ success: true, skipped: true });
+      return;
+    }
+
+    if (track.cover_path) {
+      await supabase.storage.from("covers").remove([track.cover_path]);
+    }
+
+    res.json({ success: true });
+  } catch (error) {
+    if (newCoverPath) {
+      await supabase.storage.from("covers").remove([newCoverPath]);
+    }
+
+    console.error("Ошибка сохранения автоматической обложки:", error);
+    res.status(500).json({ error: "Не удалось сохранить обложку" });
+  }
+});
+
 // Получить личную библиотеку
 app.get("/api/tracks", async (req, res) => {
   const discordUserId = await authenticateDiscord(req, res);
@@ -154,7 +322,7 @@ app.get("/api/tracks", async (req, res) => {
   try {
     const { data, error } = await supabase
       .from("tracks")
-      .select("id, title, artist, storage_path, cover_path, file_size, created_at")
+      .select("id, title, artist, storage_path, cover_path, cover_source, file_size, created_at")
       .eq("discord_user_id", discordUserId)
       .order("created_at", { ascending: false });
 
@@ -190,6 +358,7 @@ const tracks = await Promise.all(
       file_size: track.file_size,
       created_at: track.created_at,
       coverImage,
+      coverSource: track.cover_source || "manual",
     };
   })
 );
@@ -415,7 +584,10 @@ app.post("/api/tracks/:id/cover", async (req, res, next) => {
 
       const { error: updateError } = await supabase
         .from("tracks")
-        .update({ cover_path: newCoverPath })
+        .update({
+  cover_path: newCoverPath,
+  cover_source: "manual",
+})
         .eq("id", track.id)
         .eq("discord_user_id", discordUserId);
 
