@@ -32,7 +32,7 @@ const upload = multer({
   },
 });
 
-app.post("/api/token", async (req, res) => {
+app.post(["/api/token", "/token"], async (req, res) => {
   try {
     const code = req.body?.code;
     const clientId = process.env.DISCORD_CLIENT_ID;
