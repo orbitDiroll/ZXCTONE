@@ -265,6 +265,8 @@ const [playlistToDelete, setPlaylistToDelete] =
 const [lyricsMessage, setLyricsMessage] =
   React.useState("");
   const [trackToDelete, setTrackToDelete] = React.useState<string | null>(null);
+  const [openTrackMenuId, setOpenTrackMenuId] =
+  React.useState<string | null>(null);
   const [uploadingCoverId, setUploadingCoverId] =
   React.useState<string | null>(null);
 
@@ -2564,72 +2566,60 @@ function cancelDeletePlaylist() {
   {isSelected ? "☑" : "☐"}
 </button>
 
-                  <div className="track-actions">
-                  <button
-  type="button"
-  className="favorite-button"
-  title="Редактировать трек"
-  onClick={(event) => {
-    event.stopPropagation();
-    openTrackEditModal(track);
-  }}
->
-  ✎
-</button>
-                    <button
-                      type="button"
-                      className={`favorite-button ${
-                        favorites.includes(track.id)
-                          ? "active"
-                          : ""
-                      }`}
-                      title="Избранное"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        toggleFavorite(track.id);
-                      }}
-                    >
-                      {favorites.includes(track.id)
-                        ? "♥"
-                        : "♡"}
-                    </button>
+                  
+<div className="track-menu-wrap">
+  <button
+    type="button"
+    className="track-menu-trigger"
+    title="Действия с треком"
+    aria-label="Действия с треком"
+    aria-haspopup="menu"
+    aria-expanded={openTrackMenuId === track.id}
+    onClick={(event) => {
+      event.stopPropagation();
+      setOpenTrackMenuId(
+        openTrackMenuId === track.id ? null : track.id
+      );
+    }}
+  >
+    ⋯
+  </button>
 
-                    <button
-                      type="button"
-                      className="favorite-button"
-                      title="Добавить в плейлист"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        addTrackToPlaylist(track.id);
-                      }}
-                    >
-                      ＋
-                    </button>
+  {openTrackMenuId === track.id && (
+    <div className="track-menu" role="menu">
+      <button type="button" role="menuitem" onClick={(event) => {
+        event.stopPropagation();
+        setOpenTrackMenuId(null);
+        openTrackEditModal(track);
+      }}>✎ Редактировать</button>
 
-                    <button
-                      type="button"
-                      className="favorite-button"
-                      title="Добавить в очередь"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        addToPlaybackQueue(track.id);
-                      }}
-                    >
-                      ☷
-                    </button>
-                  </div>
+      <button type="button" role="menuitem" onClick={(event) => {
+        event.stopPropagation();
+        toggleFavorite(track.id);
+        setOpenTrackMenuId(null);
+      }}>{favorites.includes(track.id) ? "♥ Убрать из избранного" : "♡ В избранное"}</button>
 
-                    <button
-  type="button"
-  className="favorite-button"
-  title="Удалить трек"
-  onClick={(event) => {
-    event.stopPropagation();
-    setTrackToDelete(track.id);
-  }}
->
-  🗑
-</button>
+      <button type="button" role="menuitem" onClick={(event) => {
+        event.stopPropagation();
+        addTrackToPlaylist(track.id);
+        setOpenTrackMenuId(null);
+      }}>＋ Добавить в плейлист</button>
+
+      <button type="button" role="menuitem" onClick={(event) => {
+        event.stopPropagation();
+        addToPlaybackQueue(track.id);
+        setOpenTrackMenuId(null);
+      }}>☷ Добавить в очередь</button>
+
+      <button type="button" role="menuitem" className="track-menu-delete" onClick={(event) => {
+        event.stopPropagation();
+        setOpenTrackMenuId(null);
+        setTrackToDelete(track.id);
+      }}>🗑 Удалить трек</button>
+    </div>
+  )}
+</div>
+
 
                   <span className="track-number">
                     {String(index + 1).padStart(2, "0")}
