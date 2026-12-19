@@ -410,6 +410,12 @@ const [lyricsDraft, setLyricsDraft] =
     () => readPlaylists()
   );
 
+const [draggedPlaylistTrack, setDraggedPlaylistTrack] =
+  React.useState<{
+    playlistId: string;
+    trackId: string;
+  } | null>(null);
+
   const [playbackQueue, setPlaybackQueue] =
     React.useState<string[]>([]);
 
@@ -1662,6 +1668,56 @@ function addSelectedToQueue() {
   );
 }
 
+function reorderPlaylistTrack(
+  playlistId: string,
+  draggedTrackId: string,
+  targetTrackId: string
+) {
+  setPlaylists((previous) =>
+    previous.map((playlist) => {
+      if (playlist.id !== playlistId) {
+        return playlist;
+      }
+
+      const trackIds = [...playlist.trackIds];
+      const fromIndex = trackIds.indexOf(draggedTrackId);
+      const toIndex = trackIds.indexOf(targetTrackId);
+
+      if (fromIndex === -1 || toIndex === -1) {
+        return playlist;
+      }
+
+      trackIds.splice(fromIndex, 1);
+      trackIds.splice(toIndex, 0, draggedTrackId);
+
+      return { ...playlist, trackIds };
+    })
+  );
+}
+
+function shufflePlaylist(playlistId: string) {
+  setPlaylists((previous) =>
+    previous.map((playlist) => {
+      if (playlist.id !== playlistId) {
+        return playlist;
+      }
+
+      const trackIds = [...playlist.trackIds];
+
+      for (let i = trackIds.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+
+        [trackIds[i], trackIds[j]] = [
+          trackIds[j],
+          trackIds[i],
+        ];
+      }
+
+      return { ...playlist, trackIds };
+    })
+  );
+}
+
   /* ---------------------------------------
      SEEK
   --------------------------------------- */
@@ -2793,18 +2849,26 @@ function cancelDeletePlaylist() {
 >
   ✎
 </button>
+</div>
+                      <div className="playlist-actions">
+  <button
+    type="button"
+    className="text-button"
+    disabled={playlist.trackIds.length < 2}
+    onClick={() => shufflePlaylist(playlist.id)}
+  >
+    Перемешать
+  </button>
 
-                      <button
-                        type="button"
-                        className="playlist-delete"
-                        title="Удалить плейлист"
-                        onClick={() =>
-                          deletePlaylist(playlist.id)
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
+  <button
+    type="button"
+    className="playlist-delete"
+    title="Удалить плейлист"
+    onClick={() => deletePlaylist(playlist.id)}
+  >
+    ✕
+  </button>
+</div>
 
                     {playlistTracks.length === 0 ? (
                       <p className="empty-message">
@@ -2819,9 +2883,43 @@ function cancelDeletePlaylist() {
 
                           return (
                             <div
-                              className="playlist-track"
-                              key={track.id}
-                            >
+  className={`playlist-track ${
+    draggedPlaylistTrack?.trackId === track.id &&
+    draggedPlaylistTrack?.playlistId === playlist.id
+      ? "dragging"
+      : ""
+  }`}
+  key={track.id}
+  draggable
+  onDragStart={() => {
+    setDraggedPlaylistTrack({
+      playlistId: playlist.id,
+      trackId: track.id,
+    });
+  }}
+  onDragOver={(event) => {
+    event.preventDefault();
+  }}
+  onDrop={(event) => {
+    event.preventDefault();
+
+    if (
+      draggedPlaylistTrack &&
+      draggedPlaylistTrack.playlistId === playlist.id
+    ) {
+      reorderPlaylistTrack(
+        playlist.id,
+        draggedPlaylistTrack.trackId,
+        track.id
+      );
+    }
+
+    setDraggedPlaylistTrack(null);
+  }}
+  onDragEnd={() => {
+    setDraggedPlaylistTrack(null);
+  }}
+>
                               <span className="playlist-track-number">
                                 {String(index + 1).padStart(2, "0")}
                               </span>

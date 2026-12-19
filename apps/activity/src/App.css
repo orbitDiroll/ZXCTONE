@@ -763,6 +763,16 @@ nav {
   background: #ffffff0d;
 }
 
+.playlist-track {
+  cursor: grab;
+}
+
+.playlist-track.dragging {
+  opacity: .4;
+  background: #ffffff18;
+  cursor: grabbing;
+}
+
 .playlist-track-number {
   color: #73767b;
   font-size: 11px;
