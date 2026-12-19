@@ -269,6 +269,8 @@ const [lyricsMessage, setLyricsMessage] =
   React.useState<string | null>(null);
 
   const [tracks, setTracks] = React.useState<LocalTrack[]>([]);
+  const [selectedTrackIds, setSelectedTrackIds] =
+  React.useState<string[]>([]);
   const [editingTrackId, setEditingTrackId] =
   React.useState<string | null>(null);
 
@@ -973,8 +975,8 @@ async function deleteTrack(trackId: string) {
     if (!trackToRemove) return;
 
     await apiRequest(`/api/tracks/${trackId}`, {
-  method: "DELETE",
-});
+      method: "DELETE",
+    });
 
     // Удаляем трек из библиотеки
     setTracks((previous) =>
@@ -1007,8 +1009,8 @@ async function deleteTrack(trackId: string) {
     );
 
     // Удаляем из истории воспроизведения
-   setPlaybackHistory((previous) =>
-   previous.filter((id) => id !== trackId)
+    setPlaybackHistory((previous) =>
+      previous.filter((id) => id !== trackId)
     );
 
     // Удаляем из источника повтора
@@ -1023,12 +1025,30 @@ async function deleteTrack(trackId: string) {
 
     // Освобождаем URL аудиофайла
     URL.revokeObjectURL(trackToRemove.url);
-objectUrlsRef.current.delete(trackToRemove.url);
+    objectUrlsRef.current.delete(trackToRemove.url);
 
   } catch (error) {
     console.error("Ошибка удаления трека:", error);
     alert("Не удалось удалить трек.");
   }
+}
+
+async function deleteSelectedTracks() {
+  if (selectedTrackIds.length === 0) return;
+
+  const confirmed = window.confirm(
+    `Удалить выбранные треки (${selectedTrackIds.length} шт.)?`
+  );
+
+  if (!confirmed) return;
+
+  const idsToDelete = [...selectedTrackIds];
+
+  for (const id of idsToDelete) {
+    await deleteTrack(id);
+  }
+
+  setSelectedTrackIds([]);
 }
   /* ---------------------------------------
      FAVORITES
@@ -1550,6 +1570,29 @@ function previousTrack() {
     ]);
   }
 
+function addSelectedToQueue() {
+  const newTrackIds = selectedTrackIds.filter(
+    (id) =>
+      tracks.some((track) => track.id === id) &&
+      !playbackQueue.includes(id) &&
+      currentTrackId !== id
+  );
+
+  if (newTrackIds.length === 0) {
+    alert("Нет новых треков для добавления.");
+    return;
+  }
+
+  setPlaybackQueue((previous) => [
+    ...previous,
+    ...newTrackIds.filter(
+      (id) => !previous.includes(id)
+    ),
+  ]);
+
+  setSelectedTrackIds([]);
+}
+
   function removeFromPlaybackQueue(trackId: string) {
     setPlaybackQueue((previous) =>
       previous.filter((id) => id !== trackId)
@@ -1712,41 +1755,75 @@ function createPlaylist(
   closePlaylistModal();
 }
   /* ---------------------------------------
-     ADD TRACK TO PLAYLIST
-  --------------------------------------- */
+   ADD TRACK TO PLAYLIST
+--------------------------------------- */
 
-  function addTrackToPlaylist(trackId: string) {
-    if (!selectedPlaylistId) {
-      alert("Сначала выбери плейлист.");
-      return;
-    }
-
-    const playlist = playlists.find(
-      (item) => item.id === selectedPlaylistId
-    );
-
-    if (!playlist) return;
-
-    if (playlist.trackIds.includes(trackId)) {
-      alert("Этот трек уже есть в плейлисте.");
-      return;
-    }
-
-    setPlaylists((previous) =>
-      previous.map((item) =>
-        item.id === selectedPlaylistId
-          ? {
-              ...item,
-              trackIds: [...item.trackIds, trackId],
-            }
-          : item
-      )
-    );
+function addTrackToPlaylist(trackId: string) {
+  if (!selectedPlaylistId) {
+    alert("Сначала выбери плейлист.");
+    return;
   }
 
-  /* ---------------------------------------
-     REMOVE TRACK FROM PLAYLIST
-  --------------------------------------- */
+  const playlist = playlists.find(
+    (item) => item.id === selectedPlaylistId
+  );
+
+  if (!playlist) return;
+
+  if (playlist.trackIds.includes(trackId)) {
+    alert("Этот трек уже есть в плейлисте.");
+    return;
+  }
+
+  setPlaylists((previous) =>
+    previous.map((item) =>
+      item.id === selectedPlaylistId
+        ? {
+            ...item,
+            trackIds: [...item.trackIds, trackId],
+          }
+        : item
+    )
+  );
+}
+
+function addSelectedToPlaylist() {
+  if (!selectedPlaylistId) {
+    alert("Сначала выбери плейлист.");
+    return;
+  }
+
+  const selectedIds = selectedTrackIds.filter(
+    (id) => tracks.some((track) => track.id === id)
+  );
+
+  if (selectedIds.length === 0) {
+    alert("Нет выбранных треков.");
+    return;
+  }
+
+  setPlaylists((previous) =>
+    previous.map((playlist) =>
+      playlist.id === selectedPlaylistId
+        ? {
+            ...playlist,
+            trackIds: [
+              ...playlist.trackIds,
+              ...selectedIds.filter(
+                (id) => !playlist.trackIds.includes(id)
+              ),
+            ],
+          }
+        : playlist
+    )
+  );
+
+  setSelectedTrackIds([]);
+}
+
+/* ---------------------------------------
+   REMOVE TRACK FROM PLAYLIST
+--------------------------------------- */
 
   function removeTrackFromPlaylist(
     playlistId: string,
@@ -2327,6 +2404,42 @@ function cancelDeletePlaylist() {
   <option value="artist">По исполнителю</option>
 </select>
 
+        {selectedTrackIds.length > 0 && (
+  <div className="track-bulk-actions">
+    <span>
+      Выбрано: {selectedTrackIds.length}
+    </span>
+
+    <button
+      type="button"
+      onClick={addSelectedToQueue}
+    >
+      ☷ В очередь
+    </button>
+
+    <button
+      type="button"
+      onClick={addSelectedToPlaylist}
+    >
+      ＋ В плейлист
+    </button>
+
+    <button
+      type="button"
+      onClick={deleteSelectedTracks}
+    >
+      🗑 Удалить
+    </button>
+
+    <button
+      type="button"
+      onClick={() => setSelectedTrackIds([])}
+    >
+      Отменить выбор
+    </button>
+  </div>
+)}
+
           <div className="track-grid">
             {!isLoaded ? (
               <p className="empty-message">
@@ -2362,6 +2475,8 @@ function cancelDeletePlaylist() {
   const index = tracks.findIndex(
     (item) => item.id === track.id
   );
+
+  const isSelected = selectedTrackIds.includes(track.id);
 
   return (
                 <article
@@ -2431,6 +2546,23 @@ function cancelDeletePlaylist() {
                     <strong>{track.title}</strong>
                     <span>{track.artist}</span>
                   </div>
+
+                  <button
+  type="button"
+  className={`favorite-button ${isSelected ? "active" : ""}`}
+  title={isSelected ? "Убрать из выбора" : "Выбрать трек"}
+  onClick={(event) => {
+    event.stopPropagation();
+
+    setSelectedTrackIds((previous) =>
+      isSelected
+        ? previous.filter((id) => id !== track.id)
+        : [...previous, track.id]
+    );
+  }}
+>
+  {isSelected ? "☑" : "☐"}
+</button>
 
                   <div className="track-actions">
                   <button
