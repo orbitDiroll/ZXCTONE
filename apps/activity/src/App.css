@@ -1309,7 +1309,7 @@ nav {
   flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 28px 18px 90px;
+  padding: 28px 18px 18px;
 }
 
 .sidebar .logo {
@@ -1414,10 +1414,9 @@ nav {
 /* Нижний профиль */
 
 .sidebar-bottom {
-  position: absolute;
-  right: 15px;
-  bottom: 18px;
-  left: 15px;
+  position: static;
+  flex-shrink: 0;
+  margin-top: auto;
   min-height: 58px;
   padding: 10px;
   border: 1px solid #292b2f;
