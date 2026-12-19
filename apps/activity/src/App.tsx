@@ -2519,7 +2519,7 @@ function cancelDeletePlaylist() {
     title="Изменить обложку"
     onClick={(event) => event.stopPropagation()}
   >
-    {uploadingCoverId === track.id ? "…" : "📷"}
+    {uploadingCoverId === track.id ? "…" : "＋"}
 
     <input
       type="file"
