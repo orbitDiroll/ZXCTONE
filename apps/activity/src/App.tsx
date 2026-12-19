@@ -483,12 +483,6 @@ const objectUrlsRef = React.useRef<Set<string>>(new Set());
   });
 
   /* ---------------------------------------
-   ZXC CAT ANIMATION
---------------------------------------- */
-
-
-
-  /* ---------------------------------------
    VOLUME
 --------------------------------------- */
 
@@ -2044,6 +2038,13 @@ function cancelDeletePlaylist() {
     <span>◷</span>
     <span>История</span>
   </button>
+  <button
+  className={`nav-item ${activePage === "settings" ? "active" : ""}`}
+  onClick={() => setActivePage("settings")}
+>
+  <span>⚙</span>
+  <span>Настройки</span>
+</button>
 </nav>
 
        <div className="sidebar-bottom">
@@ -2385,6 +2386,24 @@ function cancelDeletePlaylist() {
           )}
         </section>
 )}
+
+{activePage === "settings" && (
+  <section className="section" id="settings">
+    <div className="section-heading">
+      <div>
+        <span className="section-kicker">
+          PERSONALIZATION
+        </span>
+        <h2>Настройки</h2>
+      </div>
+    </div>
+
+    <div className="settings-content">
+      <p>Здесь скоро появятся настройки ZXCTONE.</p>
+    </div>
+  </section>
+)}
+
         {/* MUSIC LIBRARY */}
 
         {activePage === "music" && (
