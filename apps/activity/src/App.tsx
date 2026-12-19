@@ -1636,6 +1636,25 @@ function addSelectedToQueue() {
     });
   }
 
+
+function shufflePlaybackQueue() {
+  setPlaybackQueue((previous) => {
+    const shuffled = [...previous];
+
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+
+      [shuffled[i], shuffled[j]] = [
+        shuffled[j],
+        shuffled[i],
+      ];
+    }
+
+    return shuffled;
+  });
+}
+
+
   function movePlaylistTrack(
   playlistId: string,
   index: number,
@@ -2830,47 +2849,51 @@ function cancelDeletePlaylist() {
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={() =>
-                          playPlaylist(playlist)
-                        }
-                        disabled={playlistTracks.length === 0}
-                      >
-                        ▶ Слушать
-                      </button>
                       
-                        <button
-  type="button"
-  className="playlist-edit"
-  title="Редактировать плейлист"
-  onClick={() => editPlaylist(playlist)}
->
-  ✎
-</button>
-</div>
-                      <div className="playlist-actions">
-  <button
-    type="button"
-    className="text-button"
-    disabled={playlist.trackIds.length < 2}
-    onClick={() => shufflePlaylist(playlist.id)}
-  >
-    Перемешать
-  </button>
+<div className="playlist-toolbar">
+  <div className="playlist-main-actions">
+    <button
+      type="button"
+      className="primary-button"
+      onClick={() => playPlaylist(playlist)}
+      disabled={playlistTracks.length === 0}
+    >
+      ▶ Слушать
+    </button>
 
-  <button
-    type="button"
-    className="playlist-delete"
-    title="Удалить плейлист"
-    onClick={() => deletePlaylist(playlist.id)}
-  >
-    ✕
-  </button>
+    <button
+      type="button"
+      className="playlist-edit"
+      title="Редактировать плейлист"
+      onClick={() => editPlaylist(playlist)}
+    >
+      ✎
+    </button>
+
+    <button
+      type="button"
+      className="text-button"
+      disabled={playlist.trackIds.length < 2}
+      onClick={() => shufflePlaylist(playlist.id)}
+    >
+      Перемешать
+    </button>
+  </div>
+
+  <div className="playlist-danger-actions">
+    <button
+      type="button"
+      className="playlist-delete"
+      title="Удалить плейлист"
+      onClick={() => deletePlaylist(playlist.id)}
+    >
+      ✕ Удалить
+    </button>
+  </div>
+</div>
 </div>
 
-                    {playlistTracks.length === 0 ? (
+{playlistTracks.length === 0 ? (
                       <p className="empty-message">
                         Добавь треки кнопкой ＋ в библиотеке.
                       </p>
@@ -3016,14 +3039,27 @@ function cancelDeletePlaylist() {
               <h2>Очередь воспроизведения</h2>
             </div>
 
-            <button
-              type="button"
-              className="text-button"
-              onClick={clearPlaybackQueue}
-              disabled={playbackQueue.length === 0}
-            >
-              Очистить
-            </button>
+            
+<div className="queue-actions">
+  <button
+    type="button"
+    className="text-button"
+    onClick={shufflePlaybackQueue}
+    disabled={playbackQueue.length < 2}
+  >
+    🔀 Перемешать
+  </button>
+
+  <button
+    type="button"
+    className="text-button"
+    onClick={clearPlaybackQueue}
+    disabled={playbackQueue.length === 0}
+  >
+    Очистить
+  </button>
+</div>
+
           </div>
 
           {upcomingTracks.length === 0 ? (

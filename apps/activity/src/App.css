@@ -638,6 +638,92 @@ nav {
   gap: 14px;
 }
 
+
+.playlist-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid #ffffff12;
+}
+
+.playlist-main-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.playlist-danger-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 12px;
+  border-left: 1px solid #ffffff18;
+}
+
+.playlist-edit {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 8px;
+  border: 1px solid #333538;
+  border-radius: 9px;
+  color: #bfc1c5;
+  background: #202123;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.playlist-edit:hover {
+  color: white;
+  border-color: #666970;
+  background: #292b2e;
+}
+
+.playlist-danger-actions .playlist-delete {
+  padding: 9px 12px;
+  border: 1px solid #493638;
+  border-radius: 9px;
+  color: #c58f91;
+  background: #251b1c;
+  font-size: 11px;
+  transition: .2s;
+}
+
+.playlist-danger-actions .playlist-delete:hover {
+  color: #fff;
+  border-color: #805052;
+  background: #392426;
+}
+
+@media (max-width: 650px) {
+  .playlist-toolbar {
+    align-items: stretch;
+  }
+
+  .playlist-main-actions {
+    width: 100%;
+  }
+
+  .playlist-danger-actions {
+    width: 100%;
+    margin-left: 0;
+    padding: 10px 0 0;
+    border-left: 0;
+    border-top: 1px solid #ffffff12;
+  }
+
+  .playlist-danger-actions .playlist-delete {
+    width: 100%;
+  }
+}
+
+
 .playlist-art {
   position: relative;
   display: grid;
@@ -3809,4 +3895,10 @@ box-sizing: border-box;
 .track-menu-upload:hover {
   background: #35264b;
   color: white;
+}
+.queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
