@@ -169,7 +169,7 @@ const tracks = await Promise.all(
       const { data: signedCover, error: coverError } =
         await supabase.storage
           .from("covers")
-          .createSignedUrl(track.cover_path, 3600);
+          .createSignedUrl(track.cover_path, 86400);
 
       if (coverError) {
         console.error("Не удалось получить ссылку на обложку:", coverError);

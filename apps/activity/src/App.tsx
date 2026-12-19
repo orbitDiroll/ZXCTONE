@@ -318,12 +318,21 @@ async function uploadTrackCover(
 
     const response = await apiRequest("/api/tracks");
 
-    setTracks(
-      response.tracks.map((track: LocalTrack) => ({
-        ...track,
-        coverImage: track.coverImage || undefined,
-      }))
+    setTracks((currentTracks) =>
+  currentTracks.map((currentTrack) => {
+    const updatedTrack = response.tracks.find(
+      (track: LocalTrack) => track.id === currentTrack.id
     );
+
+    return updatedTrack
+      ? {
+          ...currentTrack,
+          ...updatedTrack,
+          coverImage: updatedTrack.coverImage || undefined,
+        }
+      : currentTrack;
+  })
+);
   } catch (error) {
     console.error("Ошибка загрузки обложки:", error);
     alert("Не удалось загрузить обложку");
