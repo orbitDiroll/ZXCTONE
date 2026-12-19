@@ -285,7 +285,7 @@ app.post("/api/tracks/:id/auto-cover", async (req, res) => {
       })
       .eq("id", track.id)
       .eq("discord_user_id", discordUserId)
-      .neq("cover_source", "manual")
+      .or("cover_source.is.null,cover_source.neq.manual")
       .select("id")
       .maybeSingle();
 
