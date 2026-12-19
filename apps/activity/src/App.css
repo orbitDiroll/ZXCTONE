@@ -688,6 +688,32 @@ nav {
   transition: .2s;
 }
 
+.playlist-main-actions .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid #333538;
+  border-radius: 9px;
+  color: #bfc1c5;
+  background: #202123;
+  font-size: 12px;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.playlist-main-actions .text-button:hover:not(:disabled) {
+  color: white;
+  border-color: #666970;
+  background: #292b2e;
+}
+
+.playlist-main-actions .text-button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
 .playlist-edit:hover {
   color: white;
   border-color: #666970;
