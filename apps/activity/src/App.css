@@ -62,6 +62,9 @@ button:disabled {
   padding: 30px 21px;
   background: #0e0f10;
   border-right: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .logo {

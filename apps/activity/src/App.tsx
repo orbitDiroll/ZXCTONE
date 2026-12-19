@@ -2046,53 +2046,19 @@ function cancelDeletePlaylist() {
   </button>
 </nav>
 
-        <div className="sidebar-library">
-          <div className="sidebar-library-heading">
-            <span>МОЯ МУЗЫКА</span>
-            <span>{tracks.length}</span>
-          </div>
+       <div className="sidebar-bottom">
+  <div className="profile-avatar">Z</div>
 
-          {tracks.slice(0, 4).map((track) => {
-            const index = tracks.findIndex(
-              (item) => item.id === track.id
-            );
+  <div className="profile-info">
+    <strong>ZxcTone</strong>
+    <small>Music space</small>
+  </div>
 
-            return (
-              <button
-                className="sidebar-track"
-                type="button"
-                key={track.id}
-                onClick={() => playTrack(index)}
-              >
-                <span className="sidebar-track-icon">
-                  ♫
-                </span>
+  <span className="settings">⚙</span>
+</div>
+</aside>
 
-                <span>{track.title}</span>
-              </button>
-            );
-          })}
-
-          {tracks.length === 0 && (
-            <p className="sidebar-empty">
-              Пока пусто
-            </p>
-          )}
-        </div>
-
-        <div className="sidebar-bottom">
-          <div className="profile-avatar">Z</div>
-
-          <div className="profile-info">
-            <strong>ZxcTone</strong>
-            <small>Music space</small>
-          </div>
-
-          <span className="settings">⚙</span>
-        </div>
-      </aside>
-
-      {/* MAIN CONTENT */}
+     {/* MAIN CONTENT */} 
 
       <main className="main-content">
 <input
