@@ -6,6 +6,19 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const app = express();
+
+app.use((req, _res, next) => {
+  if (
+    req.path === "/token" ||
+    req.path === "/tracks" ||
+    req.path.startsWith("/tracks/")
+  ) {
+    req.url = `/api${req.url}`;
+  }
+
+  next();
+});
+
 app.use(express.json({ limit: "10kb" }));
 
 const PORT = Number(process.env.PORT) || 3001;
