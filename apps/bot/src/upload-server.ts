@@ -172,10 +172,15 @@ const tracks = await Promise.all(
           .createSignedUrl(track.cover_path, 86400);
 
       if (coverError) {
-        console.error("Не удалось получить ссылку на обложку:", coverError);
-      } else {
-        coverImage = signedCover.signedUrl;
-      }
+  console.error("Не удалось получить ссылку на обложку:", coverError);
+} else {
+  coverImage = signedCover.signedUrl;
+
+  console.log("Обложка успешно получена:", {
+    trackId: track.id,
+    hasUrl: Boolean(coverImage),
+  });
+}
     }
 
     return {
