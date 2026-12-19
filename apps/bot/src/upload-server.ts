@@ -45,6 +45,24 @@ const upload = multer({
   },
 });
 
+const coverUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (allowedTypes.includes(file.mimetype)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Разрешены JPG, PNG и WebP"));
+    }
+  },
+});
+
 app.post(["/api/token", "/token"], async (req, res) => {
   try {
     const code = req.body?.code;
@@ -136,24 +154,41 @@ app.get("/api/tracks", async (req, res) => {
   try {
     const { data, error } = await supabase
       .from("tracks")
-      .select("id, title, artist, storage_path, file_size, created_at")
+      .select("id, title, artist, storage_path, cover_path, file_size, created_at")
       .eq("discord_user_id", discordUserId)
       .order("created_at", { ascending: false });
 
     if (error) throw error;
 
-    const tracks = await Promise.all(
-      (data ?? []).map(async (track) => {
+   
+const tracks = await Promise.all(
+  (data ?? []).map(async (track) => {
+    let coverImage: string | null = null;
 
-        return {
-  id: track.id,
-  title: track.title,
-  artist: track.artist,
-  file_size: track.file_size,
-  created_at: track.created_at,
-};
-      })
-    );
+    if (track.cover_path) {
+      const { data: signedCover, error: coverError } =
+        await supabase.storage
+          .from("covers")
+          .createSignedUrl(track.cover_path, 3600);
+
+      if (coverError) {
+        console.error("Не удалось получить ссылку на обложку:", coverError);
+      } else {
+        coverImage = signedCover.signedUrl;
+      }
+    }
+
+    return {
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      file_size: track.file_size,
+      created_at: track.created_at,
+      coverImage,
+    };
+  })
+);
+
 
     res.json({ tracks });
   } catch {
@@ -270,6 +305,95 @@ console.log("Storage upload:", {
   });
 });
 
+
+// Загрузить или заменить обложку трека
+app.post("/api/tracks/:id/cover", async (req, res, next) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  coverUpload.single("file")(req, res, async (uploadError) => {
+    if (uploadError) {
+      next(uploadError);
+      return;
+    }
+
+    let newCoverPath: string | null = null;
+
+    try {
+      const file = req.file;
+
+      if (!file) {
+        res.status(400).json({ error: "Изображение не выбрано" });
+        return;
+      }
+
+      const { data: track, error: findError } = await supabase
+        .from("tracks")
+        .select("id, cover_path")
+        .eq("id", req.params.id)
+        .eq("discord_user_id", discordUserId)
+        .maybeSingle();
+
+      if (findError) throw findError;
+
+      if (!track) {
+        res.status(404).json({ error: "Трек не найден" });
+        return;
+      }
+
+      const extensionByMime: Record<string, string> = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      };
+
+      const extension = extensionByMime[file.mimetype];
+
+      if (!extension) {
+        res.status(400).json({ error: "Неподдерживаемый формат изображения" });
+        return;
+      }
+
+      newCoverPath = `${discordUserId}/${randomUUID()}.${extension}`;
+
+      const { error: storageError } = await supabase.storage
+        .from("covers")
+        .upload(newCoverPath, file.buffer, {
+          contentType: file.mimetype,
+          upsert: false,
+        });
+
+      if (storageError) throw storageError;
+
+      const { error: updateError } = await supabase
+        .from("tracks")
+        .update({ cover_path: newCoverPath })
+        .eq("id", track.id)
+        .eq("discord_user_id", discordUserId);
+
+      if (updateError) throw updateError;
+
+      if (track.cover_path) {
+        const { error: removeError } = await supabase.storage
+          .from("covers")
+          .remove([track.cover_path]);
+
+        if (removeError) {
+          console.error("Не удалось удалить старую обложку:", removeError);
+        }
+      }
+
+      res.json({ success: true, cover_path: newCoverPath });
+    } catch (error) {
+      if (newCoverPath) {
+        await supabase.storage.from("covers").remove([newCoverPath]);
+      }
+
+      console.error("Ошибка загрузки обложки:", error);
+      res.status(500).json({ error: "Не удалось сохранить обложку" });
+    }
+  });
+});
 
 
 // Редактировать название и исполнителя трека

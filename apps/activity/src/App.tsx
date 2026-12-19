@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import {
   isDiscordActivity,
   readyDiscordSdk,
@@ -15,7 +15,8 @@ type LocalTrack = {
   title: string;
   artist: string;
   color: string;
-  icon: string;
+    icon: string;
+  coverImage?: string;
   url: string;
   blob: Blob;
 };
@@ -254,6 +255,8 @@ const [playlistToDelete, setPlaylistToDelete] =
 const [lyricsMessage, setLyricsMessage] =
   React.useState("");
   const [trackToDelete, setTrackToDelete] = React.useState<string | null>(null);
+  const [uploadingCoverId, setUploadingCoverId] =
+  React.useState<string | null>(null);
 
   const [tracks, setTracks] = React.useState<LocalTrack[]>([]);
   const [editingTrackId, setEditingTrackId] =
@@ -291,14 +294,48 @@ async function apiRequest(
     throw new Error("Ошибка обращения к серверу");
   }
 
-  if (endpoint.endsWith("/audio")) {
-  return response;
+    if (endpoint.endsWith("/audio")) {
+    return response;
+  }
+
+  return response.json();
 }
 
-return response.json();
+async function uploadTrackCover(
+  trackId: string,
+  file: File
+) {
+  try {
+    setUploadingCoverId(trackId);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    await apiRequest(`/api/tracks/${trackId}/cover`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const response = await apiRequest("/api/tracks");
+
+    setTracks(
+      response.tracks.map((track: LocalTrack) => ({
+        ...track,
+        coverImage: track.coverImage || undefined,
+      }))
+    );
+  } catch (error) {
+    console.error("Ошибка загрузки обложки:", error);
+    alert("Не удалось загрузить обложку");
+    } finally {
+    setUploadingCoverId(null);
+  }
 }
 
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [sortMode, setSortMode] = React.useState<
+  "added" | "title" | "artist"
+>("added");
   const [activePage, setActivePage] = React.useState("home");
   const [lyricsByTrack, setLyricsByTrack] =
   React.useState<Record<string, string>>(
@@ -370,14 +407,26 @@ const objectUrlsRef = React.useRef<Set<string>>(new Set());
   const [duration, setDuration] = React.useState(0);
 
   const [isLoaded, setIsLoaded] = React.useState(false);
-  const filteredTracks = tracks.filter((track) => {
-  const query = searchQuery.trim().toLowerCase();
+  const filteredTracks = tracks
+  .filter((track) => {
+    const query = searchQuery.trim().toLowerCase();
 
-  return (
-    track.title.toLowerCase().includes(query) ||
-    track.artist.toLowerCase().includes(query)
-  );
-});
+    return (
+      track.title.toLowerCase().includes(query) ||
+      track.artist.toLowerCase().includes(query)
+    );
+  })
+  .sort((a, b) => {
+    if (sortMode === "title") {
+      return a.title.localeCompare(b.title, "ru");
+    }
+
+    if (sortMode === "artist") {
+      return a.artist.localeCompare(b.artist, "ru");
+    }
+
+    return 0;
+  });
 
   /* ---------------------------------------
    ZXC CAT ANIMATION
@@ -606,6 +655,7 @@ React.useEffect(() => {
           id: string;
           title: string;
           artist: string;
+          coverImage: string | null;
         }) => {
           const response = await apiRequest(
             `/api/tracks/${track.id}/audio`
@@ -618,6 +668,7 @@ React.useEffect(() => {
             id: track.id,
             title: track.title,
             artist: track.artist || "Неизвестный исполнитель",
+            coverImage: track.coverImage || undefined,
             color: "violet",
             icon: "♫",
             url,
@@ -1867,8 +1918,21 @@ function cancelDeletePlaylist() {
 </div>
 
 <section className="now-playing-card">
- <div className={`now-playing-cover zxc-cat-wrap ${isPlaying ? "cat-playing" : "cat-paused"}`}>
-  <div className="zxc-cat" role="img" aria-label="ZXC Cat" />
+ <div className="now-playing-visuals">
+  <div className={`now-playing-cover zxc-cat-wrap ${isPlaying ? "cat-playing" : "cat-paused"}`}>
+    <div className="zxc-cat" role="img" aria-label="ZXC Cat" />
+  </div>
+
+  <div className="now-playing-art">
+    {activeTrack?.coverImage ? (
+      <img
+        src={activeTrack.coverImage}
+        alt={`Обложка: ${activeTrack.title}`}
+      />
+    ) : (
+      <span>?</span>
+    )}
+  </div>
 </div>
 
           <div className="now-playing-details">
@@ -2117,6 +2181,20 @@ function cancelDeletePlaylist() {
   onChange={(event) => setSearchQuery(event.target.value)}
 />
 
+<select
+  className="music-sort"
+  value={sortMode}
+  onChange={(event) =>
+    setSortMode(
+      event.target.value as "added" | "title" | "artist"
+    )
+  }
+>
+  <option value="added">По добавлению</option>
+  <option value="title">По названию</option>
+  <option value="artist">По исполнителю</option>
+</select>
+
           <div className="track-grid">
             {!isLoaded ? (
               <p className="empty-message">
@@ -2164,22 +2242,58 @@ function cancelDeletePlaylist() {
                   onClick={() => playTrack(index)}
                 >
                   <div
-                    className={`track-cover ${track.color}`}
-                  >
-                    <span>{track.icon}</span>
+  className={`track-cover ${track.color}`}
+  style={
+    track.coverImage
+      ? {
+          backgroundImage: `url(${track.coverImage})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : undefined
+  }
+>
+  {!track.coverImage && <span>{track.icon}</span>}
 
-                    <button
-                      type="button"
-                      className="cover-play"
-                      aria-label="Воспроизвести"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        playTrack(index);
-                      }}
-                    >
-                      ▶
-                    </button>
-                  </div>
+  <button
+    type="button"
+    className="cover-play"
+    aria-label="Воспроизвести"
+    onClick={(event) => {
+      event.stopPropagation();
+      playTrack(index);
+    }}
+  >
+    ▶
+  </button>
+
+  <label
+    className="track-cover-upload"
+    title="Изменить обложку"
+    onClick={(event) => event.stopPropagation()}
+  >
+    {uploadingCoverId === track.id ? "…" : "📷"}
+
+    <input
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      hidden
+      disabled={uploadingCoverId === track.id}
+      onClick={(event) => event.stopPropagation()}
+      onChange={(event) => {
+        event.stopPropagation();
+
+        const file = event.target.files?.[0];
+
+        if (file) {
+          uploadTrackCover(track.id, file);
+        }
+
+        event.target.value = "";
+      }}
+    />
+  </label>
+</div>
 
                   <div className="track-info">
                     <strong>{track.title}</strong>
