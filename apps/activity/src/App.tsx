@@ -2078,7 +2078,7 @@ function cancelDeletePlaylist() {
         <header className="topbar">
           <div className="greeting">
   <span className="status-dot" />
-  {activePage === "home" && "YOUR PERSONAL MUSIC SPACE"}
+  YOUR PERSONAL MUSIC SPACE
 </div>
 
           <div className="top-actions">
