@@ -11,7 +11,8 @@ app.use((req, _res, next) => {
   if (
     req.path === "/token" ||
     req.path === "/tracks" ||
-    req.path.startsWith("/tracks/")
+    req.path.startsWith("/tracks/") ||
+    req.path.startsWith("/covers/")
   ) {
     req.url = `/api${req.url}`;
   }
