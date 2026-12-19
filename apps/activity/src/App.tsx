@@ -3502,7 +3502,14 @@ function cancelDeletePlaylist() {
               activeTrack?.color ?? ""
             }`}
           >
-            {activeTrack?.icon ?? "猫"}
+            {activeTrack?.coverImage ? (
+              <img
+                src={activeTrack.coverImage}
+                alt={`Обложка: ${activeTrack.title}`}
+              />
+            ) : (
+              activeTrack?.icon ?? "猫"
+            )}
           </div>
 
           <div className="now-playing-info">

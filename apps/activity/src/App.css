@@ -2062,6 +2062,14 @@ nav {
   background: linear-gradient(135deg, #51416f, #17131f);
 }
 
+.mini-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
 .control-buttons .play-button {
   border-color: #9b7bff;
   color: white;
