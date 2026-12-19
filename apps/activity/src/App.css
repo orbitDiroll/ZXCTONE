@@ -417,22 +417,30 @@ nav {
   background: linear-gradient(135deg, #293c35, #66776e);
 }
 
+
 .cover-play {
   position: absolute;
-  right: 9px;
-  bottom: 9px;
+  top: 50%;
+  left: 50%;
   display: grid;
   place-items: center;
   width: 39px;
   height: 39px;
+  padding: 0;
   border: 1px solid #555;
   border-radius: 50%;
   color: #111;
   background: #eee;
   opacity: 0;
-  transform: translateY(5px);
+  transform: translate(-50%, calc(-50% + 5px));
   transition: .2s;
 }
+
+.track-card:hover .cover-play {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
 
 .track-card:hover .cover-play {
   opacity: 1;
