@@ -3778,3 +3778,17 @@ box-sizing: border-box;
     font-size: 9px;
   }
 }
+.track-menu-upload {
+  display: block;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 8px;
+  color: #e4dcef;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.track-menu-upload:hover {
+  background: #35264b;
+  color: white;
+}

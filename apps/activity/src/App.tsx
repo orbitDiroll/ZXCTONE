@@ -2516,32 +2516,6 @@ function cancelDeletePlaylist() {
     ▶
   </button>
 
-  <label
-    className="track-cover-upload"
-    title="Изменить обложку"
-    onClick={(event) => event.stopPropagation()}
-  >
-    {uploadingCoverId === track.id ? "…" : "＋"}
-
-    <input
-      type="file"
-      accept="image/jpeg,image/png,image/webp"
-      hidden
-      disabled={uploadingCoverId === track.id}
-      onClick={(event) => event.stopPropagation()}
-      onChange={(event) => {
-        event.stopPropagation();
-
-        const file = event.target.files?.[0];
-
-        if (file) {
-          uploadTrackCover(track.id, file);
-        }
-
-        event.target.value = "";
-      }}
-    />
-  </label>
 </div>
 
                   <div className="track-info">
@@ -2592,6 +2566,34 @@ function cancelDeletePlaylist() {
         setOpenTrackMenuId(null);
         openTrackEditModal(track);
       }}>✎ Редактировать</button>
+
+      <label
+  className="track-menu-upload"
+  role="menuitem"
+  onClick={(event) => event.stopPropagation()}
+>
+  {uploadingCoverId === track.id
+    ? "… Загрузка обложки"
+    : "▧ Изменить обложку"}
+
+  <input
+    type="file"
+    accept="image/jpeg,image/png,image/webp"
+    hidden
+    disabled={uploadingCoverId === track.id}
+    onClick={(event) => event.stopPropagation()}
+    onChange={(event) => {
+      const file = event.target.files?.[0];
+
+      if (file) {
+        uploadTrackCover(track.id, file);
+        setOpenTrackMenuId(null);
+      }
+
+      event.target.value = "";
+    }}
+  />
+</label>
 
       <button type="button" role="menuitem" onClick={(event) => {
         event.stopPropagation();
