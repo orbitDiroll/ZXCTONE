@@ -223,8 +223,17 @@ function App() {
         });
 
         if (!response.ok) {
-          throw new Error("Ошибка обмена кода авторизации");
-        }
+  const errorText = await response.text();
+
+  console.error("Ошибка авторизации:", {
+    status: response.status,
+    response: errorText,
+  });
+
+  throw new Error(
+    `Ошибка авторизации ${response.status}: ${errorText}`
+  );
+}
 
         const data: { access_token?: string } =
           await response.json();
@@ -275,6 +284,7 @@ const API_URL = isDiscordActivity
   ? ""
   : import.meta.env.VITE_API_URL || "";
 
+
 async function apiRequest(
   endpoint: string,
   options: RequestInit = {}
@@ -292,18 +302,29 @@ async function apiRequest(
   });
 
   if (!response.ok) {
-    throw new Error("Ошибка обращения к серверу");
+    const errorText = await response.text();
+
+    console.error("Ошибка API:", {
+      endpoint,
+      status: response.status,
+      response: errorText,
+    });
+
+    throw new Error(
+      `Ошибка API ${response.status}: ${errorText}`
+    );
   }
 
-    if (
-  endpoint.endsWith("/audio") ||
-  endpoint.endsWith("/cover")
-) {
-  return response;
-}
+  if (
+    endpoint.endsWith("/audio") ||
+    endpoint.endsWith("/cover")
+  ) {
+    return response;
+  }
 
   return response.json();
 }
+
 
 
 async function uploadTrackCover(
@@ -1040,11 +1061,18 @@ async function searchTrackCover(
       artist: track.artist,
     });
 
+console.log("Начинаем поиск обложки:", {
+  title: track.title,
+  artist: track.artist,
+  trackId: track.id,
+});
+
     const searchResult = await apiRequest(
       `/api/covers/search?${params}`
     );
 
     const candidate = searchResult.results?.[0];
+    console.log("Результат поиска iTunes:", searchResult);
 
     if (!candidate?.imageUrl) return;
 
