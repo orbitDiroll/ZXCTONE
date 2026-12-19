@@ -239,6 +239,49 @@ app.get("/api/tracks/:id/audio", async (req, res) => {
   }
 });
 
+
+// Получить обложку трека через сервер
+app.get("/api/tracks/:id/cover", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  try {
+    const { data: track, error: findError } = await supabase
+      .from("tracks")
+      .select("id, cover_path")
+      .eq("id", req.params.id)
+      .eq("discord_user_id", discordUserId)
+      .maybeSingle();
+
+    if (findError) throw findError;
+
+    if (!track || !track.cover_path) {
+      res.status(404).json({ error: "Обложка не найдена" });
+      return;
+    }
+
+    const { data: file, error: downloadError } =
+      await supabase.storage
+        .from("covers")
+        .download(track.cover_path);
+
+    if (downloadError) throw downloadError;
+
+    res.setHeader(
+      "Content-Type",
+      file.type || "image/jpeg"
+    );
+    res.setHeader("Cache-Control", "private, no-store");
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    res.send(buffer);
+  } catch (error) {
+    console.error("Ошибка получения обложки:", error);
+    res.status(500).json({ error: "Не удалось получить обложку" });
+  }
+});
+
+
 // Загрузить MP3 в личную библиотеку
 app.post("/api/tracks", async (req, res, next) => {
   const discordUserId = await authenticateDiscord(req, res);

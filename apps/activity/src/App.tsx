@@ -294,12 +294,16 @@ async function apiRequest(
     throw new Error("Ошибка обращения к серверу");
   }
 
-    if (endpoint.endsWith("/audio")) {
-    return response;
-  }
+    if (
+  endpoint.endsWith("/audio") ||
+  endpoint.endsWith("/cover")
+) {
+  return response;
+}
 
   return response.json();
 }
+
 
 async function uploadTrackCover(
   trackId: string,
@@ -316,30 +320,39 @@ async function uploadTrackCover(
       body: formData,
     });
 
-    const response = await apiRequest("/api/tracks");
-
-    setTracks((currentTracks) =>
-  currentTracks.map((currentTrack) => {
-    const updatedTrack = response.tracks.find(
-      (track: LocalTrack) => track.id === currentTrack.id
+    const coverResponse = await apiRequest(
+      `/api/tracks/${trackId}/cover`
     );
 
-    return updatedTrack
-      ? {
-          ...currentTrack,
-          ...updatedTrack,
-          coverImage: updatedTrack.coverImage || undefined,
-        }
-      : currentTrack;
-  })
-);
+    const coverBlob = await coverResponse.blob();
+    const coverUrl = URL.createObjectURL(coverBlob);
+
+    const previousCover = tracks.find(
+      (track) => track.id === trackId
+    )?.coverImage;
+
+    if (previousCover?.startsWith("blob:")) {
+      URL.revokeObjectURL(previousCover);
+      objectUrlsRef.current.delete(previousCover);
+    }
+
+    objectUrlsRef.current.add(coverUrl);
+
+    setTracks((currentTracks) =>
+      currentTracks.map((track) =>
+        track.id === trackId
+          ? { ...track, coverImage: coverUrl }
+          : track
+      )
+    );
   } catch (error) {
     console.error("Ошибка загрузки обложки:", error);
     alert("Не удалось загрузить обложку");
-    } finally {
+  } finally {
     setUploadingCoverId(null);
   }
 }
+
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [sortMode, setSortMode] = React.useState<
@@ -667,17 +680,32 @@ React.useEffect(() => {
           coverImage: string | null;
         }) => {
           const response = await apiRequest(
-            `/api/tracks/${track.id}/audio`
-          );
+  `/api/tracks/${track.id}/audio`
+);
 
-          const blob = await response.blob();
-          const url = URL.createObjectURL(blob);
+const blob = await response.blob();
+const url = URL.createObjectURL(blob);
+
+let coverUrl: string | undefined;
+
+if (track.coverImage) {
+  try {
+    const coverResponse = await apiRequest(
+      `/api/tracks/${track.id}/cover`
+    );
+
+    const coverBlob = await coverResponse.blob();
+    coverUrl = URL.createObjectURL(coverBlob);
+  } catch (error) {
+    console.error("Не удалось загрузить обложку:", error);
+  }
+}
 
           return {
             id: track.id,
             title: track.title,
             artist: track.artist || "Неизвестный исполнитель",
-            coverImage: track.coverImage || undefined,
+            coverImage: coverUrl,
             color: "violet",
             icon: "♫",
             url,
@@ -693,9 +721,13 @@ React.useEffect(() => {
         return;
       }
 
-      restoredTracks.forEach((track) =>
-        objectUrlsRef.current.add(track.url)
-      );
+      restoredTracks.forEach((track) => {
+  objectUrlsRef.current.add(track.url);
+
+  if (track.coverImage) {
+    objectUrlsRef.current.add(track.coverImage);
+  }
+});
 
       setTracks(restoredTracks);
     } catch (error) {
