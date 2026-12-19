@@ -3481,8 +3481,8 @@ box-sizing: border-box;
 }
 .track-cover-upload {
   position: absolute;
+  top: 8px;
   right: 8px;
-  bottom: 8px;
   width: 30px;
   height: 30px;
   display: flex;
@@ -3493,7 +3493,7 @@ box-sizing: border-box;
   color: white;
   cursor: pointer;
   font-size: 15px;
-  z-index: 2;
+  z-index: 5;
 }
 
 .track-cover-upload:hover {
