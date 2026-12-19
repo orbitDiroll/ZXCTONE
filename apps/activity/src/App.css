@@ -3975,3 +3975,25 @@ box-sizing: border-box;
   color: #aaa;
   font-size: 18px;
 }
+/* Кнопка настроек в профиле */
+
+.sidebar-bottom .settings {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  color: #85888d;
+  background: transparent;
+  font-size: 17px;
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.sidebar-bottom .settings:hover {
+  color: #fff;
+  background: #25272a;
+}

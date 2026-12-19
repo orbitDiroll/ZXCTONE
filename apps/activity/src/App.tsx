@@ -2038,13 +2038,6 @@ function cancelDeletePlaylist() {
     <span>◷</span>
     <span>История</span>
   </button>
-  <button
-  className={`nav-item ${activePage === "settings" ? "active" : ""}`}
-  onClick={() => setActivePage("settings")}
->
-  <span>⚙</span>
-  <span>Настройки</span>
-</button>
 </nav>
 
        <div className="sidebar-bottom">
@@ -2055,7 +2048,14 @@ function cancelDeletePlaylist() {
     <small>Music space</small>
   </div>
 
-  <span className="settings">⚙</span>
+  <button
+  type="button"
+  className="settings"
+  title="Настройки"
+  onClick={() => setActivePage("settings")}
+>
+  ⚙
+</button>
 </div>
 </aside>
 
