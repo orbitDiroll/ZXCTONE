@@ -520,7 +520,8 @@ const [editingPlaylistId, setEditingPlaylistId] =
 
   const [selectedPlaylistId, setSelectedPlaylistId] =
     React.useState("");
-
+  const [trackToAddToPlaylist, setTrackToAddToPlaylist] =
+  React.useState<string | null>(null);
   /* ---------------------------------------
      REFS
   --------------------------------------- */
@@ -1867,41 +1868,7 @@ function createPlaylist(
    ADD TRACK TO PLAYLIST
 --------------------------------------- */
 
-function addTrackToPlaylist(trackId: string) {
-  if (!selectedPlaylistId) {
-    alert("Сначала выбери плейлист.");
-    return;
-  }
-
-  const playlist = playlists.find(
-    (item) => item.id === selectedPlaylistId
-  );
-
-  if (!playlist) return;
-
-  if (playlist.trackIds.includes(trackId)) {
-    alert("Этот трек уже есть в плейлисте.");
-    return;
-  }
-
-  setPlaylists((previous) =>
-    previous.map((item) =>
-      item.id === selectedPlaylistId
-        ? {
-            ...item,
-            trackIds: [...item.trackIds, trackId],
-          }
-        : item
-    )
-  );
-}
-
 function addSelectedToPlaylist() {
-  if (!selectedPlaylistId) {
-    alert("Сначала выбери плейлист.");
-    return;
-  }
-
   const selectedIds = selectedTrackIds.filter(
     (id) => tracks.some((track) => track.id === id)
   );
@@ -1911,25 +1878,8 @@ function addSelectedToPlaylist() {
     return;
   }
 
-  setPlaylists((previous) =>
-    previous.map((playlist) =>
-      playlist.id === selectedPlaylistId
-        ? {
-            ...playlist,
-            trackIds: [
-              ...playlist.trackIds,
-              ...selectedIds.filter(
-                (id) => !playlist.trackIds.includes(id)
-              ),
-            ],
-          }
-        : playlist
-    )
-  );
-
-  setSelectedTrackIds([]);
+  setTrackToAddToPlaylist("multiple");
 }
-
 /* ---------------------------------------
    REMOVE TRACK FROM PLAYLIST
 --------------------------------------- */
@@ -2708,11 +2658,17 @@ function cancelDeletePlaylist() {
         setOpenTrackMenuId(null);
       }}>{favorites.includes(track.id) ? "♥ Убрать из избранного" : "♡ В избранное"}</button>
 
-      <button type="button" role="menuitem" onClick={(event) => {
-        event.stopPropagation();
-        addTrackToPlaylist(track.id);
-        setOpenTrackMenuId(null);
-      }}>＋ Добавить в плейлист</button>
+      <button
+  type="button"
+  role="menuitem"
+  onClick={(event) => {
+    event.stopPropagation();
+    setTrackToAddToPlaylist(track.id);
+    setOpenTrackMenuId(null);
+  }}
+>
+  ＋ Добавить в плейлист
+</button>
 
       <button type="button" role="menuitem" onClick={(event) => {
         event.stopPropagation();
@@ -3417,6 +3373,107 @@ function cancelDeletePlaylist() {
           </form>
         </div>
       )}
+
+{/* ADD TRACK TO PLAYLIST MODAL */}
+
+{trackToAddToPlaylist && (
+  <div
+    className="playlist-modal-overlay"
+    onClick={() => setTrackToAddToPlaylist(null)}
+  >
+    <div
+      className="playlist-modal"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <div className="playlist-modal-header">
+        <div>
+          <span className="section-kicker">
+            YOUR COLLECTION
+          </span>
+          <h2>Добавить в плейлист</h2>
+        </div>
+
+        <button
+          type="button"
+          className="playlist-modal-close"
+          onClick={() => setTrackToAddToPlaylist(null)}
+          aria-label="Закрыть"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div className="playlist-modal-label">
+        Выбери плейлист:
+      </div>
+
+      <div className="playlist-picker-list">
+        {playlists.length === 0 ? (
+          <p className="empty-message">
+            У тебя пока нет плейлистов.
+          </p>
+        ) : (
+          playlists.map((playlist) => (
+            <button
+              key={playlist.id}
+              type="button"
+              className="playlist-picker-item"
+              onClick={() => {
+  const isMultiple = trackToAddToPlaylist === "multiple";
+
+  const trackIds = isMultiple
+    ? selectedTrackIds
+    : [trackToAddToPlaylist];
+
+  const newTrackIds = trackIds.filter(
+    (id): id is string =>
+      id !== null &&
+      !playlist.trackIds.includes(id) &&
+      tracks.some((track) => track.id === id)
+  );
+
+  if (newTrackIds.length === 0) {
+    alert("Эти треки уже есть в плейлисте.");
+    return;
+  }
+
+  setPlaylists((previous) =>
+    previous.map((item) =>
+      item.id === playlist.id
+        ? {
+            ...item,
+            trackIds: [...item.trackIds, ...newTrackIds],
+          }
+        : item
+    )
+  );
+
+  if (isMultiple) {
+    setSelectedTrackIds([]);
+  }
+
+  setTrackToAddToPlaylist(null);
+}}
+            >
+              <span>{playlist.name}</span>
+              <span>＋</span>
+            </button>
+          ))
+        )}
+      </div>
+
+      <div className="playlist-modal-footer">
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => setTrackToAddToPlaylist(null)}
+        >
+          Отмена
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
       {/* EDIT TRACK MODAL */}
 
