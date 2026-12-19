@@ -17,6 +17,7 @@ type LocalTrack = {
   color: string;
     icon: string;
   coverImage?: string;
+  coverSource?: "automatic" | "manual";
   url: string;
   blob: Blob;
 };
@@ -864,21 +865,25 @@ async function addFiles(files: FileList | null) {
       ...uploadedTracks,
     ]);
 
-    void Promise.all(
+       void Promise.all(
       uploadedTracks.map(async (track) => {
-        if (lyricsByTrack[track.id]) return;
+        const coverPromise = searchTrackCover(track);
 
-        const lyrics = await searchLyrics(
-          track.title.trim(),
-          track.artist.trim()
-        );
+        if (!lyricsByTrack[track.id]) {
+          const lyrics = await searchLyrics(
+            track.title.trim(),
+            track.artist.trim()
+          );
 
-        if (lyrics) {
-          setLyricsByTrack((previous) => ({
-            ...previous,
-            [track.id]: lyrics,
-          }));
+          if (lyrics) {
+            setLyricsByTrack((previous) => ({
+              ...previous,
+              [track.id]: lyrics,
+            }));
+          }
         }
+
+        await coverPromise;
       })
     );
   } catch (error) {
@@ -1026,8 +1031,66 @@ objectUrlsRef.current.delete(trackToRemove.url);
   setIsLyricsOpen(true);
 }
 
+async function searchTrackCover(
+  track: LocalTrack
+): Promise<void> {
+  try {
+    const params = new URLSearchParams({
+      title: track.title,
+      artist: track.artist,
+    });
 
+    const searchResult = await apiRequest(
+      `/api/covers/search?${params}`
+    );
 
+    const candidate = searchResult.results?.[0];
+
+    if (!candidate?.imageUrl) return;
+
+    const formData = new FormData();
+
+    formData.append("imageUrl", candidate.imageUrl);
+
+    const saveResult = await apiRequest(
+      `/api/tracks/${track.id}/auto-cover`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          imageUrl: candidate.imageUrl,
+        }),
+      }
+    );
+
+    if (saveResult.skipped) return;
+
+    const coverResponse = await apiRequest(
+      `/api/tracks/${track.id}/cover`
+    );
+
+    const coverBlob = await coverResponse.blob();
+    const coverUrl = URL.createObjectURL(coverBlob);
+
+    objectUrlsRef.current.add(coverUrl);
+
+    setTracks((previous) =>
+      previous.map((item) =>
+        item.id === track.id
+          ? {
+              ...item,
+              coverImage: coverUrl,
+              coverSource: "automatic",
+            }
+          : item
+      )
+    );
+  } catch (error) {
+    console.error("Ошибка автоматического поиска обложки:", error);
+  }
+}
 
 async function searchLyrics(
   title: string,
