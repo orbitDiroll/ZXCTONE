@@ -3504,3 +3504,116 @@ box-sizing: border-box;
   position: relative;
   overflow: hidden;
 }
+
+/* =================================
+   ZXCTONE — BULK TRACK ACTIONS
+================================= */
+
+.track-bulk-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid #34363a;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #1b1d20, #131416);
+  box-shadow: 0 5px 20px #0003;
+  animation: bulkActionsAppear .2s ease;
+}
+
+.track-bulk-actions > span {
+  margin-right: auto;
+  color: #eee;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.track-bulk-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid #383a3f;
+  border-radius: 9px;
+  color: #d5d6d8;
+  background: #222427;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.track-bulk-actions button:hover {
+  border-color: #777b82;
+  color: white;
+  background: #303236;
+  transform: translateY(-1px);
+}
+
+.track-bulk-actions button:active {
+  transform: scale(.97);
+}
+
+.track-bulk-actions button:last-child {
+  color: #92969c;
+  background: transparent;
+}
+
+.track-bulk-actions button:last-child:hover {
+  color: white;
+  border-color: #777;
+}
+
+.track-bulk-actions button:nth-of-type(3) {
+  color: #d4aaaa;
+}
+
+.track-bulk-actions button:nth-of-type(3):hover {
+  color: #fff;
+  border-color: #a66b6b;
+  background: #352323;
+}
+
+/* Выбранный трек */
+
+.favorite-button.active {
+  color: #eee;
+}
+
+/* Анимация панели */
+
+@keyframes bulkActionsAppear {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Мобильная адаптация */
+
+@media (max-width: 650px) {
+  .track-bulk-actions {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .track-bulk-actions > span {
+    flex-basis: 100%;
+    margin-bottom: 3px;
+  }
+
+  .track-bulk-actions button {
+    flex: 1 1 calc(50% - 8px);
+    padding: 9px 7px;
+    font-size: 10px;
+  }
+}
