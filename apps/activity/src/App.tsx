@@ -2077,9 +2077,9 @@ function cancelDeletePlaylist() {
 
         <header className="topbar">
           <div className="greeting">
-            <span className="status-dot" />
-            YOUR PERSONAL MUSIC SPACE
-          </div>
+  <span className="status-dot" />
+  {activePage === "home" && "YOUR PERSONAL MUSIC SPACE"}
+</div>
 
           <div className="top-actions">
             <span className="library-counter">
@@ -3167,10 +3167,12 @@ function cancelDeletePlaylist() {
 
         {/* PAGE FOOTER */}
 
-        <footer className="page-footer">
-          <span>ZXCTONE</span>
-          <span>YOUR MUSIC. YOUR SPACE.</span>
-        </footer>
+{activePage === "home" && (
+  <footer className="page-footer">
+    <span>ZXCTONE</span>
+    <span>YOUR MUSIC. YOUR SPACE.</span>
+  </footer>
+)}
       </main>
 
       {/* PLAYLIST MODAL */}
