@@ -1630,6 +1630,38 @@ function addSelectedToQueue() {
     });
   }
 
+  function movePlaylistTrack(
+  playlistId: string,
+  index: number,
+  direction: -1 | 1
+) {
+  setPlaylists((previous) =>
+    previous.map((playlist) => {
+      if (playlist.id !== playlistId) {
+        return playlist;
+      }
+
+      const nextIndex = index + direction;
+
+      if (
+        nextIndex < 0 ||
+        nextIndex >= playlist.trackIds.length
+      ) {
+        return playlist;
+      }
+
+      const trackIds = [...playlist.trackIds];
+
+      [trackIds[index], trackIds[nextIndex]] = [
+        trackIds[nextIndex],
+        trackIds[index],
+      ];
+
+      return { ...playlist, trackIds };
+    })
+  );
+}
+
   /* ---------------------------------------
      SEEK
   --------------------------------------- */
@@ -2824,6 +2856,30 @@ function cancelDeletePlaylist() {
                                 <strong>{track.title}</strong>
                                 <small>{track.artist}</small>
                               </button>
+
+<button
+  type="button"
+  className="queue-move"
+  disabled={index === 0}
+  title="Переместить выше"
+  onClick={() =>
+    movePlaylistTrack(playlist.id, index, -1)
+  }
+>
+  ↑
+</button>
+
+<button
+  type="button"
+  className="queue-move"
+  disabled={index === playlistTracks.length - 1}
+  title="Переместить ниже"
+  onClick={() =>
+    movePlaylistTrack(playlist.id, index, 1)
+  }
+>
+  ↓
+</button>
 
                               <button
                                 type="button"
