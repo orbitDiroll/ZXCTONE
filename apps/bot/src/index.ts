@@ -38,6 +38,7 @@ import type { MusicSearchResult } from "./music/types.js";
 import {
   getLibraryAudio,
   searchLibrary,
+  getLibraryCoverUrl,
 } from "./music/library.js";
 import { startUploadServer } from "./upload-server.js";
 
@@ -824,11 +825,13 @@ console.log(
         interaction.user.globalName ?? interaction.user.username;
 
       // Добавляем личный трек в общую очередь сервера
+      const coverUrl = await getLibraryCoverUrl(track.cover_path);
       const position = addToQueue(interaction.guildId, {
         title: track.title,
         artist: track.artist,
         source: "library",
         libraryTrackId: track.id,
+        cover: coverUrl ?? undefined,
         requesterId: interaction.user.id,
         requesterName,
         requestedBy: requesterName,

@@ -122,3 +122,17 @@ export async function getLibraryAudio(
 
   return Buffer.from(await file.arrayBuffer());
 }
+
+export async function getLibraryCoverUrl(
+  coverPath: string | null
+): Promise<string | null> {
+  if (!coverPath) return null;
+
+  const client = getSupabase();
+
+  const { data } = client.storage
+    .from("covers")
+    .getPublicUrl(coverPath);
+
+  return data.publicUrl;
+}
