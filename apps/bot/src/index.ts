@@ -271,6 +271,12 @@ ffmpeg.stderr?.on("data", (data) => {
         state.player.stop(true);
       });
 
+      ffmpeg.on("close", (code, signal) => {
+  console.log(
+    `FFmpeg завершился: code=${code}, signal=${signal}`
+  );
+});
+
       connection.subscribe(state.player);
       if (audioBuffer && ffmpeg.stdin) {
   ffmpeg.stdin.end(audioBuffer);
