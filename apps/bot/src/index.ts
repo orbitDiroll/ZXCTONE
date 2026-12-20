@@ -81,14 +81,20 @@ type GuildAudioState = {
   volume: number;
   repeat: "off" | "all" | "one";
   starting: boolean;
+  textChannelId: string | null;
   currentTrack: {
-    title: string;
-    requestedBy: string;
-  } | null;
+  title: string;
+  requestedBy: string;
+  cover?: string;
+} | null;
   resource: ReturnType<typeof createAudioResource> | null;
 };
 
 const audioStates = new Map<string, GuildAudioState>();
+const nowPlayingMessages = new Map<
+  string,
+  import("discord.js").Message
+>();
 const searchResults = new Map<
   string,
   MusicSearchResult[]
@@ -169,6 +175,7 @@ function getAudioState(guildId: string): GuildAudioState {
   volume: 0.5,
   repeat: "off",
   starting: false,
+  textChannelId: null,
   currentTrack: null,
   resource: null,
 };
@@ -305,10 +312,10 @@ ffmpeg.stderr?.on("data", (data) => {
       state.ffmpeg = ffmpeg;
       state.resource = resource;
       state.currentTrack = {
-        title: track.title,
-        requestedBy: track.requestedBy,
-      };
-
+  title: track.title,
+  requestedBy: track.requestedBy,
+  cover: track.cover,
+};
       ffmpeg.on("error", (error) => {
         console.error("Ошибка FFmpeg:", error);
         state.player.stop(true);
@@ -325,7 +332,7 @@ ffmpeg.stderr?.on("data", (data) => {
   ffmpeg.stdin.end(audioBuffer);
 }
       state.player.play(resource);
-
+void updateNowPlayingMessage(guildId);
       state.starting = false;
 
       console.log(`Началось воспроизведение: ${track.title}`);
@@ -344,6 +351,47 @@ ffmpeg.stderr?.on("data", (data) => {
       state.resource = null;
       state.currentTrack = null;
     }
+  }
+}
+
+async function updateNowPlayingMessage(guildId: string): Promise<void> {
+  const state = audioStates.get(guildId);
+
+  if (!state?.textChannelId || !state.currentTrack) return;
+
+  try {
+    const embed = new EmbedBuilder()
+      .setColor(0x1DB954)
+      .setTitle("🎵 Сейчас играет")
+      .setDescription(
+        `**${state.currentTrack.title}**\nДобавил: ${state.currentTrack.requestedBy}`
+      );
+
+    if (state.currentTrack.cover) {
+      embed.setThumbnail(state.currentTrack.cover);
+    }
+
+    const existingMessage = nowPlayingMessages.get(guildId);
+
+    if (existingMessage) {
+      try {
+        await existingMessage.edit({ embeds: [embed] });
+        return;
+      } catch {
+        nowPlayingMessages.delete(guildId);
+      }
+    }
+
+    const channel = await client.channels.fetch(state.textChannelId);
+
+    if (!channel || !channel.isTextBased() || !("send" in channel)) {
+      return;
+    }
+
+    const message = await channel.send({ embeds: [embed] });
+    nowPlayingMessages.set(guildId, message);
+  } catch (error) {
+    console.error("Не удалось обновить сообщение «Сейчас играет»:", error);
   }
 }
 
@@ -575,6 +623,8 @@ try {
     interaction.user.id
   );
 
+  state.textChannelId = interaction.channelId;
+
   const wasIdle =
     state.player.state.status === AudioPlayerStatus.Idle;
 
@@ -670,20 +720,26 @@ return;
 
       const panel = createMusicPanel();
 
-      panel.embeds[0] = EmbedBuilder.from(panel.embeds[0]).setFields(
-        {
-          name: "🎧 Статус",
-          value: status,
-          inline: true,
-        },
-        {
-          name: "🔊 Громкость",
-          value: `${Math.round(state.volume * 100)}%`,
-          inline: true,
-        }
-      );
+const updatedEmbed = EmbedBuilder.from(panel.embeds[0]).setFields(
+  {
+    name: "🎧 Статус",
+    value: status,
+    inline: true,
+  },
+  {
+    name: "🔊 Громкость",
+    value: `${Math.round(state.volume * 100)}%`,
+    inline: true,
+  }
+);
 
-      await interaction.message.edit(panel);
+if (state.currentTrack?.cover) {
+  updatedEmbed.setThumbnail(state.currentTrack.cover);
+}
+
+panel.embeds[0] = updatedEmbed;
+
+await interaction.message.edit(panel);
     }
 
     return;
@@ -758,6 +814,8 @@ console.log(
         interaction.guildId,
         interaction.user.id
       );
+
+      state.textChannelId = interaction.channelId;
 
       const wasIdle =
         state.player.state.status === AudioPlayerStatus.Idle;
