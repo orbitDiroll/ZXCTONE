@@ -25,6 +25,9 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
 } from "discord.js";
 
 import {
@@ -402,25 +405,12 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
   if (!state?.textChannelId || !state.currentTrack) return;
 
   try {
-    const embed = new EmbedBuilder()
-      .setColor(0x1DB954)
-      .setTitle("🎵 Сейчас играет")
-      .setDescription(
-        `**${state.currentTrack.title}**\nДобавил: ${state.currentTrack.requesterName}`
-      );
-
-    if (state.currentTrack.cover) {
-      embed.setThumbnail(state.currentTrack.cover);
-    }
-
+    const panel = createMusicPanel(state);
     const existingMessage = nowPlayingMessages.get(guildId);
 
     if (existingMessage) {
       try {
-     await existingMessage.edit({
-  ...createMusicPanel(),
-  embeds: [embed],
-});
+        await existingMessage.edit(panel);
         return;
       } catch {
         nowPlayingMessages.delete(guildId);
@@ -433,10 +423,7 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
       return;
     }
 
-    const message = await channel.send({
-  ...createMusicPanel(),
-  embeds: [embed],
-});
+    const message = await channel.send(panel);
     nowPlayingMessages.set(guildId, message);
   } catch (error) {
     console.error("Не удалось обновить сообщение «Сейчас играет»:", error);
@@ -502,29 +489,52 @@ function setPlaybackVolume(guildId: string, volume: number) {
   return true;
 }
 
-function createMusicPanel() {
+function createMusicPanel(state: GuildAudioState) {
+  const track = state.currentTrack;
+
+  const status =
+    state.player.state.status === AudioPlayerStatus.Playing
+      ? "🟢 Сейчас играет"
+      : state.player.state.status === AudioPlayerStatus.Paused
+        ? "🟡 На паузе"
+        : "⚪ Остановлен";
+
   const embed = new EmbedBuilder()
-    .setColor(0x1DB954)
-    .setTitle("🎵 ZXCTONE — Музыкальный плеер")
+    .setColor(0x20CFFF)
+    .setAuthor({
+      name: "ZXCTONE MUSIC",
+    })
+    .setTitle(track?.title ?? "Музыкальный плеер")
     .setDescription(
-      "Управление воспроизведением музыки через Discord."
+      [
+        `**${track?.artist ?? "Исполнитель неизвестен"}**`,
+        "",
+        `Добавил: **${track?.requesterName ?? "—"}**`,
+      ].join("\n")
     )
     .addFields(
       {
         name: "🎧 Статус",
-        value: "Плеер готов",
+        value: status,
         inline: true,
       },
       {
         name: "🔊 Громкость",
-        value: "50%",
+        value: `${Math.round(state.volume * 100)}%`,
         inline: true,
       }
-    );
+    )
+    .setFooter({
+      text: "ZXCTONE • MUSIC PLAYER",
+    });
+
+  if (track?.cover) {
+    embed.setThumbnail(track.cover);
+  }
 
   const row = new ActionRowBuilder<ButtonBuilder>()
     .addComponents(
-            new ButtonBuilder()
+      new ButtonBuilder()
         .setCustomId("music_previous")
         .setEmoji("⏮️")
         .setLabel("Назад")
@@ -544,9 +554,15 @@ function createMusicPanel() {
 
       new ButtonBuilder()
         .setCustomId("music_skip")
-        .setEmoji("⏭️")
-        .setLabel("Пропустить")
-        .setStyle(ButtonStyle.Primary)
+.setEmoji("⏭️")
+.setLabel("Пропустить")
+.setStyle(ButtonStyle.Primary),
+
+new ButtonBuilder()
+  .setCustomId("music_add")
+  .setEmoji("➕")
+  .setLabel("Добавить")
+  .setStyle(ButtonStyle.Success)
     );
 
   const volumeRow = new ActionRowBuilder<ButtonBuilder>()
@@ -643,7 +659,150 @@ client.on(Events.InteractionCreate, async (interaction) => {
     command: interaction.isChatInputCommand() ? interaction.commandName : null,
     user: interaction.user.tag,
   });
+  if (
+  interaction.isModalSubmit() &&
+  interaction.customId === "music_add_track_modal"
+) {
+  await interaction.deferReply({ ephemeral: true });
+
+  const song = interaction.fields
+    .getTextInputValue("track_query")
+    .trim();
+
+  try {
+    if (!interaction.guild || !interaction.guildId) {
+      throw new Error("Эта функция работает только на сервере.");
+    }
+
+    // Сначала ищем в личной библиотеке пользователя.
+    const libraryResults = await searchLibrary(
+      interaction.user.id,
+      song
+    );
+
+    if (libraryResults.length === 1) {
+      const track = libraryResults[0];
+
+      const state = await connectToVoiceChannel(
+        interaction.guild,
+        interaction.guildId,
+        interaction.user.id
+      );
+
+      state.textChannelId = interaction.channelId;
+
+      const wasIdle =
+        state.player.state.status === AudioPlayerStatus.Idle;
+
+      const requesterName =
+        interaction.user.globalName ?? interaction.user.username;
+
+      const coverUrl = await getLibraryCoverUrl(track.cover_path);
+
+      const position = addToQueue(interaction.guildId, {
+        title: track.title,
+        artist: track.artist,
+        source: "library",
+        sourceId: track.id,
+        libraryTrackId: track.id,
+        url: null,
+        previewUrl: null,
+        duration: null,
+        cover: coverUrl,
+        requesterId: interaction.user.id,
+        requesterName,
+      });
+
+      if (wasIdle) {
+        void startNextTrack(interaction.guildId);
+      }
+
+      await interaction.editReply(
+        `🎵 Добавлено из библиотеки: **${track.title}**\nПозиция: ${position}`
+      );
+
+      return;
+    }
+
+    if (libraryResults.length > 1) {
+      await interaction.editReply(
+        "В библиотеке найдено несколько совпадений. Уточни название трека."
+      );
+      return;
+    }
+
+    // Если в библиотеке ничего нет — ищем во внешних источниках.
+    const rawResults = await searchExternalSources(song);
+    const results = deduplicateTracks(rawResults).slice(0, 5);
+
+    searchResults.set(interaction.user.id, results);
+
+    if (results.length === 0) {
+      await interaction.editReply("Ничего не найдено.");
+      return;
+    }
+
+    const sourceNames = {
+      youtube: "YouTube",
+      itunes: "iTunes",
+      soundcloud: "SoundCloud",
+      library: "Библиотека",
+    };
+
+    const description = results.map((track, index) =>
+      `**${index + 1}. ${track.title}**\n` +
+      `Исполнитель: ${track.artist ?? "Неизвестен"} · ${sourceNames[track.source]}`
+    ).join("\n\n");
+
+    const buttons = new ActionRowBuilder<ButtonBuilder>()
+      .addComponents(
+        ...results.map((track, index) =>
+          new ButtonBuilder()
+            .setCustomId(`select_track_${interaction.user.id}_${index}`)
+            .setLabel(`Выбрать ${index + 1}`)
+            .setStyle(ButtonStyle.Primary)
+        )
+      );
+
+    await interaction.editReply({
+      content: `🔎 **Результаты поиска: ${song}**\n\n${description}\n\nВыбери трек:`,
+      components: [buttons],
+    });
+
+  } catch (error) {
+    console.error("Ошибка добавления трека через панель:", error);
+
+    await interaction.editReply(
+      error instanceof Error
+        ? `Не удалось добавить трек: ${error.message}`
+        : "Произошла ошибка при поиске."
+    );
+  }
+
+  return;
+}
     if (interaction.isButton()) {
+      if (interaction.customId === "music_add") {
+  const modal = new ModalBuilder()
+    .setCustomId("music_add_track_modal")
+    .setTitle("Добавить трек");
+
+  const trackInput = new TextInputBuilder()
+    .setCustomId("track_query")
+    .setLabel("Название трека или исполнитель")
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder("Например: Daft Punk - Get Lucky")
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const inputRow = new ActionRowBuilder<TextInputBuilder>()
+    .addComponents(trackInput);
+
+  modal.addComponents(inputRow);
+
+  await interaction.showModal(modal);
+  return;
+}
     const guildId = interaction.guildId;
     const match = interaction.customId.match(
   /^select_track_(\d+)_(\d+)$/
@@ -809,26 +968,7 @@ return;
             ? "⏸️ На паузе"
             : "⏹️ Остановлен";
 
-      const panel = createMusicPanel();
-
-const updatedEmbed = EmbedBuilder.from(panel.embeds[0]).setFields(
-  {
-    name: "🎧 Статус",
-    value: status,
-    inline: true,
-  },
-  {
-    name: "🔊 Громкость",
-    value: `${Math.round(state.volume * 100)}%`,
-    inline: true,
-  }
-);
-
-if (state.currentTrack?.cover) {
-  updatedEmbed.setThumbnail(state.currentTrack.cover);
-}
-
-panel.embeds[0] = updatedEmbed;
+      const panel = createMusicPanel(state);
 
 await interaction.message.edit(panel);
     }
