@@ -46,12 +46,13 @@ export async function searchYouTube(
   const wantsMashup = /\bmashup\b/i.test(lowerQuery);
 
   const params = new URLSearchParams({
-    part: "snippet",
-    q: normalizedQuery,
-    type: "video",
-    maxResults: "10",
-    key: apiKey,
-  });
+  part: "snippet",
+  q: normalizedQuery,
+  type: "video",
+  videoCategoryId: "10",
+  maxResults: "10",
+  key: apiKey,
+});
 
   const response = await fetch(
     `https://www.googleapis.com/youtube/v3/search?${params}`
