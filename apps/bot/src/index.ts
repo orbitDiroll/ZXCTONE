@@ -417,7 +417,10 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
 
     if (existingMessage) {
       try {
-        await existingMessage.edit({ embeds: [embed] });
+     await existingMessage.edit({
+  ...createMusicPanel(),
+  embeds: [embed],
+});
         return;
       } catch {
         nowPlayingMessages.delete(guildId);
@@ -430,7 +433,10 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
       return;
     }
 
-    const message = await channel.send({ embeds: [embed] });
+    const message = await channel.send({
+  ...createMusicPanel(),
+  embeds: [embed],
+});
     nowPlayingMessages.set(guildId, message);
   } catch (error) {
     console.error("Не удалось обновить сообщение «Сейчас играет»:", error);
