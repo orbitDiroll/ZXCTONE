@@ -34,6 +34,7 @@ import {
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
 import { searchExternalSources } from "./music/search.js";
+import type { MusicSearchResult } from "./music/types.js";
 import {
   getLibraryAudio,
   searchLibrary,
@@ -80,8 +81,42 @@ type GuildAudioState = {
 const audioStates = new Map<string, GuildAudioState>();
 const searchResults = new Map<
   string,
-  Awaited<ReturnType<typeof searchYouTube>>
+  MusicSearchResult[]
 >();
+
+function normalizeTrackText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function deduplicateTracks(
+  tracks: MusicSearchResult[]
+): MusicSearchResult[] {
+  const unique = new Map<string, MusicSearchResult>();
+
+  for (const track of tracks) {
+    const key = [
+      normalizeTrackText(track.title),
+      normalizeTrackText(track.artist ?? ""),
+    ].join("|");
+
+    const existing = unique.get(key);
+
+    if (!existing) {
+      unique.set(key, track);
+      continue;
+    }
+
+    // Если один источник даёт превью, сохраняем этот вариант.
+    if (!existing.playable && track.playable) {
+      unique.set(key, track);
+    }
+  }
+
+  return [...unique.values()];
+}
 
 function getAudioState(guildId: string): GuildAudioState {
   let state = audioStates.get(guildId);
@@ -152,48 +187,61 @@ async function startNextTrack(guildId: string): Promise<void> {
     }
 
     try {
-      if (
-        track.source !== "library" ||
-        !track.requesterId ||
-        !track.libraryTrackId
-      ) {
-        throw new Error(
-          "Для этого трека пока не настроено воспроизведение."
-        );
-      }
+      let ffmpegInput: string;
+let audioBuffer: Buffer | null = null;
 
-      console.log(`Загружаю из библиотеки: ${track.title}`);
+if (track.source === "library") {
+  if (!track.requesterId || !track.libraryTrackId) {
+    throw new Error("Не указаны данные трека из библиотеки.");
+  }
 
-      const audioBuffer = await getLibraryAudio(
-        track.requesterId,
-        track.libraryTrackId
-      );
+  console.log(`Загружаю из библиотеки: ${track.title}`);
 
-      const ffmpeg = spawn(
-        ffmpegExecutable,
-        [
-          "-hide_banner",
-          "-loglevel",
-          "error",
-          "-i",
-          "pipe:0",
-          "-f",
-          "s16le",
-          "-ar",
-          "48000",
-          "-ac",
-          "2",
-          "pipe:1",
-        ],
-        {
-          stdio: ["pipe", "pipe", "ignore"],
-        }
-      );
+  audioBuffer = await getLibraryAudio(
+    track.requesterId,
+    track.libraryTrackId
+  );
 
-      if (!ffmpeg.stdin || !ffmpeg.stdout) {
-        ffmpeg.kill();
-        throw new Error("Не удалось создать аудиопоток FFmpeg.");
-      }
+  ffmpegInput = "pipe:0";
+} else if (track.source === "itunes" && track.previewUrl) {
+  console.log(`Загружаю iTunes-превью: ${track.title}`);
+
+  ffmpegInput = track.previewUrl;
+} else {
+  throw new Error(
+    "Для этого источника пока не настроено воспроизведение."
+  );
+}
+
+const ffmpeg = spawn(
+  ffmpegExecutable,
+  [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-i",
+    ffmpegInput,
+    "-f",
+    "s16le",
+    "-ar",
+    "48000",
+    "-ac",
+    "2",
+    "pipe:1",
+  ],
+  {
+    stdio: [
+      audioBuffer ? "pipe" : "ignore",
+      "pipe",
+      "ignore",
+    ],
+  }
+);
+
+if (!ffmpeg.stdout) {
+  ffmpeg.kill();
+  throw new Error("Не удалось создать аудиопоток FFmpeg.");
+}
 
       const resource = createAudioResource(ffmpeg.stdout, {
         inputType: StreamType.Raw,
@@ -215,7 +263,9 @@ async function startNextTrack(guildId: string): Promise<void> {
       });
 
       connection.subscribe(state.player);
-      ffmpeg.stdin.end(audioBuffer);
+      if (audioBuffer && ffmpeg.stdin) {
+  ffmpeg.stdin.end(audioBuffer);
+}
       state.player.play(resource);
 
       state.starting = false;
@@ -437,27 +487,75 @@ if (match) {
   return;
 }
 
-const wasIdle =
-  audioStates.get(interaction.guildId)?.player.state.status ===
-  AudioPlayerStatus.Idle;
-
-const position = addToQueue(interaction.guildId, {
-  title: track.title,
-  requestedBy: interaction.user.username,
-});
-
-if (wasIdle) {
-  void startNextTrack(interaction.guildId);
+if (
+  track.source !== "itunes" ||
+  !track.playable ||
+  !track.previewUrl
+) {
+  await interaction.reply({
+    content:
+      `Выбран трек: ${track.title}\n` +
+      `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
+      `Источник: ${track.source}\n` +
+      `Ссылка: ${track.url}\n\n` +
+      "Для этого результата воспроизведение пока недоступно.",
+    ephemeral: true,
+  });
+  return;
 }
 
-await interaction.reply({
-  content:
-    `🎵 **Добавлено в очередь!**\n` +
-    `Название: ${track.title}\n` +
-    `Канал: ${track.channel}\n` +
-    `Позиция в очереди: ${position}`,
-  ephemeral: true,
-});
+try {
+  if (!interaction.guild || !guildId) {
+    throw new Error("Не удалось определить сервер.");
+  }
+
+  const state = await connectToVoiceChannel(
+    interaction.guild,
+    guildId,
+    interaction.user.id
+  );
+
+  const wasIdle =
+    state.player.state.status === AudioPlayerStatus.Idle;
+
+  const requesterName =
+    interaction.user.globalName ?? interaction.user.username;
+
+  const position = addToQueue(guildId, {
+    title: track.title,
+    artist: track.artist,
+    source: "itunes",
+    sourceId: track.sourceId,
+    url: track.url,
+    previewUrl: track.previewUrl,
+    cover: track.cover ?? undefined,
+    requestedBy: requesterName,
+    requesterId: interaction.user.id,
+    requesterName,
+  });
+
+  if (wasIdle) {
+    void startNextTrack(guildId);
+  }
+
+  await interaction.reply({
+    content:
+      `🎵 **Добавлено в очередь!**\n` +
+      `Название: ${track.title}\n` +
+      `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
+      `Позиция: ${position}\n\n` +
+      "Это короткое аудиопревью iTunes, а не полная версия песни.",
+    ephemeral: true,
+  });
+} catch (error) {
+  await interaction.reply({
+    content:
+      error instanceof Error
+        ? `Не удалось добавить трек: ${error.message}`
+        : "Не удалось добавить трек в очередь.",
+    ephemeral: true,
+  });
+}
 
 return;
 }
@@ -647,7 +745,9 @@ if (interaction.commandName === "play") {
     }
 
     // 2. Ищем во внешних источниках
-const results = await searchExternalSources(song);
+const rawResults = await searchExternalSources(song);
+const results = deduplicateTracks(rawResults).slice(0, 5);
+searchResults.set(interaction.user.id, results);
 
 if (results.length === 0) {
   await interaction.editReply("Ничего не найдено.");
@@ -655,46 +755,40 @@ if (results.length === 0) {
   return;
 }
 
-const embed = new EmbedBuilder()
-  .setColor(0x1DB954)
-  .setTitle(`🔎 Результаты поиска: ${song}`)
-  .setDescription(
-    results
-      .map((track, index) => {
-        const sourceName = {
-          youtube: "YouTube",
-          itunes: "iTunes",
-          soundcloud: "SoundCloud",
-          library: "Библиотека",
-        }[track.source];
+const sourceNames = {
+  youtube: "YouTube",
+  itunes: "iTunes",
+  soundcloud: "SoundCloud",
+  library: "Библиотека",
+};
 
-        const link = track.url
-          ? `[Открыть ${sourceName}](${track.url})`
-          : "Ссылка недоступна";
+const description = results.map((track, index) => {
+  const source = sourceNames[track.source];
 
-        const status = track.playable
-          ? "Доступно аудиопревью"
-          : "Воспроизведение пока недоступно";
+  return (
+    `**${index + 1}. ${track.title}**\n` +
+    `Исполнитель: ${track.artist ?? "Неизвестен"} · ${source}`
+  );
+}).join("\n\n");
 
-        return (
-          `**${index + 1}. ${track.title}**\n` +
-          `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
-          `Источник: ${sourceName}\n` +
-          `${link}\n` +
-          `${status}`
-        );
-      })
-      .join("\n\n")
-  )
-  .setFooter({
-    text: "Внешнее воспроизведение пока не подключено.",
-  });
+const buttons = new ActionRowBuilder<ButtonBuilder>()
+  .addComponents(
+    ...results.map((track, index) =>
+      new ButtonBuilder()
+        .setCustomId(`select_track_${interaction.user.id}_${index}`)
+        .setLabel(`Выбрать ${index + 1}`)
+        .setStyle(ButtonStyle.Primary)
+    )
+  );
 
 await interaction.editReply({
-  embeds: [embed],
+  content:
+    `🔎 **Результаты поиска: ${song}**\n\n` +
+    description +
+    "\n\nВыбери подходящий трек:",
+  components: [buttons],
 });
 
-deleteReplyLater(interaction);
   } catch (error) {
     console.error("Ошибка команды /play:", error);
 

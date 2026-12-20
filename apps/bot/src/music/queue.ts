@@ -12,6 +12,7 @@ export type Track = {
   source?: TrackSource;
   sourceId?: string;
   url?: string;
+  previewUrl?: string;
   libraryTrackId?: string;
   duration?: number;
   cover?: string;
