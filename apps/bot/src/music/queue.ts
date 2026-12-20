@@ -1,8 +1,8 @@
+
 import { randomUUID } from "node:crypto";
-import type { MusicTrack, TrackSource } from "./types.js";
+import type { MusicTrack } from "./types.js";
 
 export type { TrackSource } from "./types.js";
-
 export type Track = MusicTrack;
 
 export type NewTrack = Omit<MusicTrack, "id"> & {
@@ -10,6 +10,7 @@ export type NewTrack = Omit<MusicTrack, "id"> & {
 };
 
 const queues = new Map<string, Track[]>();
+const currentIndexes = new Map<string, number>();
 
 export function addToQueue(
   guildId: string,
@@ -25,11 +26,16 @@ export function addToQueue(
   queue.push(newTrack);
   queues.set(guildId, queue);
 
-  return queue.length;
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
+
+  return queue.length - currentIndex - 1;
 }
 
 export function getQueue(guildId: string): Track[] {
-  return [...(queues.get(guildId) ?? [])];
+  const queue = queues.get(guildId) ?? [];
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
+
+  return queue.slice(currentIndex + 1);
 }
 
 export function getNextTrack(
@@ -37,17 +43,42 @@ export function getNextTrack(
 ): Track | undefined {
   const queue = queues.get(guildId);
 
-  if (!queue || queue.length === 0) {
+  if (!queue) return undefined;
+
+  const nextIndex = (currentIndexes.get(guildId) ?? -1) + 1;
+
+  if (nextIndex >= queue.length) {
     return undefined;
   }
 
-  return queue.shift();
+  currentIndexes.set(guildId, nextIndex);
+
+  return queue[nextIndex];
+}
+
+export function getPreviousTrack(
+  guildId: string
+): Track | undefined {
+  const queue = queues.get(guildId);
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
+
+  if (!queue || currentIndex <= 0) {
+    return undefined;
+  }
+
+  const previousIndex = currentIndex - 1;
+  currentIndexes.set(guildId, previousIndex);
+
+  return queue[previousIndex];
 }
 
 export function peekNextTrack(
   guildId: string
 ): Track | undefined {
-  return queues.get(guildId)?.[0];
+  const queue = queues.get(guildId);
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
+
+  return queue?.[currentIndex + 1];
 }
 
 export function removeFromQueue(
@@ -55,12 +86,13 @@ export function removeFromQueue(
   index: number
 ): Track | undefined {
   const queue = queues.get(guildId);
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
 
-  if (!queue || index < 0 || index >= queue.length) {
+  if (!queue || index < 0 || currentIndex + 1 + index >= queue.length) {
     return undefined;
   }
 
-  return queue.splice(index, 1)[0];
+  return queue.splice(currentIndex + 1 + index, 1)[0];
 }
 
 export function moveInQueue(
@@ -69,27 +101,30 @@ export function moveInQueue(
   toIndex: number
 ): boolean {
   const queue = queues.get(guildId);
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
 
-  if (!queue) return false;
+  const start = currentIndex + 1;
+  const pendingCount = queue ? queue.length - start : 0;
 
   if (
+    !queue ||
     !Number.isInteger(fromIndex) ||
     !Number.isInteger(toIndex) ||
     fromIndex < 0 ||
     toIndex < 0 ||
-    fromIndex >= queue.length ||
-    toIndex >= queue.length
+    fromIndex >= pendingCount ||
+    toIndex >= pendingCount
   ) {
     return false;
   }
 
-  const [track] = queue.splice(fromIndex, 1);
-
-  queue.splice(toIndex, 0, track);
+  const [track] = queue.splice(start + fromIndex, 1);
+  queue.splice(start + toIndex, 0, track);
 
   return true;
 }
 
 export function clearQueue(guildId: string): void {
   queues.delete(guildId);
+  currentIndexes.delete(guildId);
 }

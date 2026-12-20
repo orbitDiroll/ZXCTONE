@@ -34,6 +34,7 @@ import {
   addToQueue,
   getQueue,
   getNextTrack,
+  getPreviousTrack,
   moveInQueue,
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
@@ -95,12 +96,7 @@ type GuildAudioState = {
 };
 
 const audioStates = new Map<string, GuildAudioState>();
-const playbackHistory = new Map<string, MusicTrack[]>();
-const historyPositions = new Map<string, number>();
-const historyPlaybackTargets = new Map<
-  string,
-  { track: MusicTrack; index: number }
->();
+const pendingQueueTracks = new Map<string, MusicTrack>();
 const nowPlayingMessages = new Map<
   string,
   import("discord.js").Message
@@ -230,13 +226,12 @@ async function startNextTrack(guildId: string): Promise<void> {
   state.starting = true;
 
   while (true) {
-    const historyTarget = historyPlaybackTargets.get(guildId);
-
+    const pendingTrack = pendingQueueTracks.get(guildId);
 let track: MusicTrack | undefined;
 
-if (historyTarget) {
-  track = historyTarget.track;
-  historyPlaybackTargets.delete(guildId);
+if (pendingTrack) {
+  track = pendingTrack;
+  pendingQueueTracks.delete(guildId);
 } else {
   track = getNextTrack(guildId);
 }
@@ -343,19 +338,6 @@ ffmpeg.stderr?.on("data", (data) => {
       state.ffmpeg = ffmpeg;
       state.resource = resource;
       state.currentTrack = track;
-      const history = playbackHistory.get(guildId) ?? [];
-
-if (historyTarget) {
-  historyPositions.set(guildId, historyTarget.index);
-} else {
-  const position = historyPositions.get(guildId) ?? -1;
-
-  history.splice(position + 1);
-  history.push(track);
-
-  playbackHistory.set(guildId, history);
-  historyPositions.set(guildId, history.length - 1);
-}
       ffmpeg.on("error", (error) => {
   console.error("Ошибка FFmpeg:", error);
 
@@ -460,18 +442,13 @@ function previousPlayback(guildId: string): boolean {
     return false;
   }
 
-  const history = playbackHistory.get(guildId) ?? [];
-  const currentPosition = historyPositions.get(guildId) ?? -1;
-  const previousIndex = currentPosition - 1;
+  const previousTrack = getPreviousTrack(guildId);
 
-  if (previousIndex < 0 || !history[previousIndex]) {
+  if (!previousTrack) {
     return false;
   }
 
-  historyPlaybackTargets.set(guildId, {
-    track: history[previousIndex],
-    index: previousIndex,
-  });
+  pendingQueueTracks.set(guildId, previousTrack);
 
   return state.player.stop(true);
 }
