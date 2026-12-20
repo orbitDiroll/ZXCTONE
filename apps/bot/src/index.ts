@@ -33,6 +33,7 @@ import {
   getNextTrack,
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
+import { searchExternalSources } from "./music/search.js";
 import {
   getLibraryAudio,
   searchLibrary,
@@ -645,37 +646,55 @@ if (interaction.commandName === "play") {
       return;
     }
 
-    // 2. Если в библиотеке нет трека — ищем на YouTube
-    const results = await searchYouTube(song);
+    // 2. Ищем во внешних источниках
+const results = await searchExternalSources(song);
 
-    if (results.length === 0) {
-      await interaction.editReply("Ничего не найдено.");
-      deleteReplyLater(interaction);
-      return;
-    }
+if (results.length === 0) {
+  await interaction.editReply("Ничего не найдено.");
+  deleteReplyLater(interaction);
+  return;
+}
 
-    const embed = new EmbedBuilder()
-      .setColor(0x1DB954)
-      .setTitle(`🔎 Результаты поиска: ${song}`)
-      .setDescription(
-        results
-          .map(
-            (track, index) =>
-              `**${index + 1}. ${track.title}**\n` +
-              `Канал: ${track.channel}\n` +
-              `[Открыть на YouTube](${track.url})`
-          )
-          .join("\n\n")
-      )
-      .setFooter({
-        text: "Внешнее воспроизведение пока не подключено."
-      });
+const embed = new EmbedBuilder()
+  .setColor(0x1DB954)
+  .setTitle(`🔎 Результаты поиска: ${song}`)
+  .setDescription(
+    results
+      .map((track, index) => {
+        const sourceName = {
+          youtube: "YouTube",
+          itunes: "iTunes",
+          soundcloud: "SoundCloud",
+          library: "Библиотека",
+        }[track.source];
 
-    await interaction.editReply({
-      embeds: [embed],
-    });
+        const link = track.url
+          ? `[Открыть ${sourceName}](${track.url})`
+          : "Ссылка недоступна";
 
-    deleteReplyLater(interaction);
+        const status = track.playable
+          ? "Доступно аудиопревью"
+          : "Воспроизведение пока недоступно";
+
+        return (
+          `**${index + 1}. ${track.title}**\n` +
+          `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
+          `Источник: ${sourceName}\n` +
+          `${link}\n` +
+          `${status}`
+        );
+      })
+      .join("\n\n")
+  )
+  .setFooter({
+    text: "Внешнее воспроизведение пока не подключено.",
+  });
+
+await interaction.editReply({
+  embeds: [embed],
+});
+
+deleteReplyLater(interaction);
   } catch (error) {
     console.error("Ошибка команды /play:", error);
 

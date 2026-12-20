@@ -1,11 +1,7 @@
-
 import { randomUUID } from "node:crypto";
+import type { TrackSource } from "./types.js";
 
-export type TrackSource =
-  | "library"
-  | "youtube"
-  | "soundcloud"
-  | "itunes";
+export type { TrackSource } from "./types.js";
 
 export type Track = {
   id: string;
