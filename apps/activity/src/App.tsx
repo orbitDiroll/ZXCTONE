@@ -2426,6 +2426,37 @@ function cancelDeletePlaylist() {
 
           </div>
 
+          {/* MUSIC SOURCES */}
+<section className="source-section">
+  <div className="section-heading">
+    <div>
+      <span className="section-kicker">MUSIC SOURCES</span>
+      <h2>Источники музыки</h2>
+    </div>
+  </div>
+
+  <div className="source-grid">
+    <button
+      type="button"
+      className="source-card"
+      onClick={() =>
+        document.getElementById("music-files")?.click()
+      }
+    >
+      <span className="source-icon">♫</span>
+      <span className="source-card-info">
+        <strong>Мои файлы</strong>
+        <small>Локальная музыкальная коллекция</small>
+      </span>
+      <span>→</span>
+    </button>
+  </div>
+
+  <p className="source-note">
+    Сейчас доступны аудиофайлы, загруженные в библиотеку.
+  </p>
+</section>
+
 <input
   type="text"
   className="music-search"
