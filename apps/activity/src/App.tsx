@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import {
   isDiscordActivity,
   readyDiscordSdk,
@@ -18,8 +18,8 @@ type LocalTrack = {
     icon: string;
   coverImage?: string;
   coverSource?: "automatic" | "manual";
-  url: string;
-  blob: Blob;
+  url?: string;
+  blob?: Blob;
 };
 
 type Playlist = {
@@ -706,13 +706,6 @@ React.useEffect(() => {
           artist: string;
           coverImage: string | null;
         }) => {
-          const response = await apiRequest(
-  `/api/tracks/${track.id}/audio`
-);
-
-const blob = await response.blob();
-const url = URL.createObjectURL(blob);
-
 let coverUrl: string | undefined;
 
 if (track.coverImage) {
@@ -735,21 +728,20 @@ if (track.coverImage) {
             coverImage: coverUrl,
             color: "violet",
             icon: "♫",
-            url,
-            blob,
           };
         })
       );
 
       if (cancelled) {
-        restoredTracks.forEach((track) =>
-          URL.revokeObjectURL(track.url)
-        );
+        restoredTracks.forEach((track) => {
+          if (track.url) URL.revokeObjectURL(track.url);
+          if (track.coverImage) URL.revokeObjectURL(track.coverImage);
+        });
         return;
       }
 
       restoredTracks.forEach((track) => {
-  objectUrlsRef.current.add(track.url);
+  if (track.url) objectUrlsRef.current.add(track.url);
 
   if (track.coverImage) {
     objectUrlsRef.current.add(track.coverImage);
@@ -883,7 +875,7 @@ async function addFiles(files: FileList | null) {
     }
 
     uploadedTracks.forEach((track) => {
-      objectUrlsRef.current.add(track.url);
+      if (track.url) objectUrlsRef.current.add(track.url);
     });
 
     setTracks((previous) => [
@@ -1027,8 +1019,10 @@ async function deleteTrack(trackId: string) {
     }
 
     // Освобождаем URL аудиофайла
-    URL.revokeObjectURL(trackToRemove.url);
-    objectUrlsRef.current.delete(trackToRemove.url);
+    if (trackToRemove.url) {
+      URL.revokeObjectURL(trackToRemove.url);
+      objectUrlsRef.current.delete(trackToRemove.url);
+    }
 
   } catch (error) {
     console.error("Ошибка удаления трека:", error);
@@ -1325,25 +1319,67 @@ function saveLyrics() {
  React.useEffect(() => {
   if (!currentTrackId) return;
 
-  const track = tracks.find(
-    (item) => item.id === currentTrackId
-  );
+  let cancelled = false;
 
-  const audio = audioRef.current;
+  async function loadAndPlay() {
+    const track = tracks.find(
+      (item) => item.id === currentTrackId
+    );
 
-  if (!track || !audio) return;
+    const audio = audioRef.current;
 
-  audio.src = track.url;
-  audio.volume = volume;
+    if (!track || !audio) return;
 
-  audio.load();
+    try {
+      let audioUrl = track.url;
 
-  audio.play().catch((error) => {
-    console.error("Не удалось воспроизвести трек:", error);
-    setIsPlaying(false);
-  });
+      if (!audioUrl) {
+        const response = await apiRequest(
+          `/api/tracks/${track.id}/audio`
+        );
+
+        const blob = await response.blob();
+        audioUrl = URL.createObjectURL(blob);
+
+        if (cancelled) {
+          URL.revokeObjectURL(audioUrl);
+          return;
+        }
+
+        objectUrlsRef.current.add(audioUrl);
+
+        setTracks((currentTracks) =>
+          currentTracks.map((item) =>
+            item.id === track.id
+              ? { ...item, url: audioUrl, blob }
+              : item
+          )
+        );
+      }
+
+      if (cancelled || !audio) return;
+
+      audio.src = audioUrl;
+      audio.volume = volume;
+      audio.load();
+
+      await audio.play();
+
+      if (!cancelled) setIsPlaying(true);
+    } catch (error) {
+      if (!cancelled) {
+        console.error("Не удалось воспроизвести трек:", error);
+        setIsPlaying(false);
+      }
+    }
+  }
+
+  void loadAndPlay();
+
+  return () => {
+    cancelled = true;
+  };
 }, [currentTrackId]);
-
   /* ---------------------------------------
      NEXT TRACK
   --------------------------------------- */
