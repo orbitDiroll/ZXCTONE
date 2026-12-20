@@ -1,3 +1,4 @@
+
 import type { MusicSearchResult } from "./types.js";
 import { searchYouTube } from "./youtube.js";
 import { searchITunes } from "./itunes.js";
@@ -11,35 +12,45 @@ export async function searchExternalSources(
     return [];
   }
 
+  const [youtubeTracks, itunesTracks] = await Promise.all([
+    searchYouTube(normalizedQuery).catch((error) => {
+      console.error("YouTube search error:", error);
+      return [];
+    }),
+    searchITunes(normalizedQuery).catch((error) => {
+      console.error("iTunes search error:", error);
+      return [];
+    }),
+  ]);
+
+  const youtubeResults: MusicSearchResult[] = youtubeTracks.map(
+    (track) => ({
+      source: "youtube",
+      sourceId: track.videoId,
+      title: track.title,
+      artist: track.channel,
+      url: track.url,
+      previewUrl: null,
+      duration: null,
+      cover: track.thumbnail || null,
+      playable: false,
+    })
+  );
+
   const results: MusicSearchResult[] = [];
+  const maxLength = Math.max(
+    youtubeResults.length,
+    itunesTracks.length
+  );
 
-  // YouTube
-  try {
-    const tracks = await searchYouTube(normalizedQuery);
+  for (let i = 0; i < maxLength; i++) {
+    if (youtubeResults[i]) {
+      results.push(youtubeResults[i]);
+    }
 
-    results.push(
-      ...tracks.map((track) => ({
-        source: "youtube" as const,
-        sourceId: track.videoId,
-        title: track.title,
-        artist: track.channel,
-        url: track.url,
-        previewUrl: null,
-        duration: null,
-        cover: track.thumbnail || null,
-        playable: false,
-      }))
-    );
-  } catch (error) {
-    console.error("YouTube search error:", error);
-  }
-
-  // iTunes
-  try {
-    const tracks = await searchITunes(normalizedQuery);
-    results.push(...tracks);
-  } catch (error) {
-    console.error("iTunes search error:", error);
+    if (itunesTracks[i]) {
+      results.push(itunesTracks[i]);
+    }
   }
 
   return results;
