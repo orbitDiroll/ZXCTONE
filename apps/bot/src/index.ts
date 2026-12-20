@@ -928,9 +928,17 @@ return;
       return;
     }
 
-    await interaction.deferUpdate();
+    try {
+  await interaction.deferUpdate();
+} catch (error) {
+  console.warn(
+    "Не удалось подтвердить нажатие кнопки:",
+    error
+  );
+  return;
+}
 
-    switch (interaction.customId) {
+switch (interaction.customId) {
             case "music_previous":
         previousPlayback(guildId);
         break;
