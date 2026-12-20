@@ -174,6 +174,13 @@ function getAudioState(guildId: string): GuildAudioState {
   console.log(
     `Аудиоплеер: ${oldState.status} -> ${newState.status}`
   );
+
+  if (
+    newState.status === AudioPlayerStatus.Playing &&
+    oldState.status !== AudioPlayerStatus.Playing
+  ) {
+    void updateNowPlayingMessage(guildId);
+  }
 });
 
     state = {
@@ -360,8 +367,7 @@ ffmpeg.stderr?.on("data", (data) => {
   ffmpeg.stdin.end(audioBuffer);
 }
       state.player.play(resource);
-void updateNowPlayingMessage(guildId);
-      state.starting = false;
+state.starting = false;
 
       console.log(`Началось воспроизведение: ${track.title}`);
       return;
