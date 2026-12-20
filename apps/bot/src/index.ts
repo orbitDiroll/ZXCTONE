@@ -98,6 +98,9 @@ function normalizeTrackText(value: string): string {
   return value
     .toLowerCase()
     .normalize("NFKC")
+    .replace(/ё/g, "е")
+    .replace(/\(official music video\)|\(official video\)|\(lyrics\)|\(official audio\)/gi, "")
+    .replace(/\b(official music video|official video|official audio|lyrics video|lyrics|audio|hd|4k)\b/gi, "")
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
 
@@ -107,9 +110,21 @@ function deduplicateTracks(
   const unique = new Map<string, MusicSearchResult>();
 
   for (const track of tracks) {
+    let title = track.title;
+    let artist = track.artist ?? "";
+
+    // YouTube часто указывает исполнителя прямо в названии:
+    // Imagine Dragons - Believer (Official Music Video)
+    const separatorIndex = title.indexOf(" - ");
+
+    if (track.source === "youtube" && separatorIndex !== -1) {
+      artist = title.slice(0, separatorIndex);
+      title = title.slice(separatorIndex + 3);
+    }
+
     const key = [
-      normalizeTrackText(track.title),
-      normalizeTrackText(track.artist ?? ""),
+      normalizeTrackText(title),
+      normalizeTrackText(artist),
     ].join("|");
 
     const existing = unique.get(key);
@@ -119,8 +134,12 @@ function deduplicateTracks(
       continue;
     }
 
-    // Если один источник даёт превью, сохраняем этот вариант.
-    if (!existing.playable && track.playable) {
+    // При совпадении предпочитаем iTunes с доступным превью.
+    if (
+      track.source === "itunes" &&
+      track.playable &&
+      (!existing.playable || existing.source !== "itunes")
+    ) {
       unique.set(key, track);
     }
   }
