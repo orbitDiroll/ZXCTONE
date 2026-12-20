@@ -486,7 +486,7 @@ if (match) {
   });
   return;
 }
-
+await interaction.message.delete().catch(() => {});
 if (
   track.source !== "itunes" ||
   !track.playable ||
@@ -547,7 +547,6 @@ try {
       "Это короткое аудиопревью iTunes, а не полная версия песни.",
     ephemeral: true,
   });
-  await interaction.message.delete().catch(() => {});
 } catch (error) {
   await interaction.reply({
     content:
