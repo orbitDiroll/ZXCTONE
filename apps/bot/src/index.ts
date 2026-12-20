@@ -91,6 +91,7 @@ type GuildAudioState = {
   volume: number;
   repeat: "off" | "all" | "one";
   starting: boolean;
+  manualSkip: boolean;
   textChannelId: string | null;
   currentTrack: MusicTrack | null;
   resource: ReturnType<typeof createAudioResource> | null;
@@ -189,6 +190,7 @@ function getAudioState(guildId: string): GuildAudioState {
   volume: 0.5,
   repeat: "off",
   starting: false,
+  manualSkip: false,
   textChannelId: null,
   currentTrack: null,
   resource: null,
@@ -197,16 +199,29 @@ function getAudioState(guildId: string): GuildAudioState {
     player.on(AudioPlayerStatus.Idle, () => {
   console.log(`Трек закончился на сервере ${guildId}`);
 
+  const wasManualSkip = state!.manualSkip;
+  state!.manualSkip = false;
+
+  const repeatTrack =
+    !wasManualSkip &&
+    state!.repeat === "one" &&
+    state!.currentTrack
+      ? state!.currentTrack
+      : null;
+
   const finishedFfmpeg = state!.ffmpeg;
 
-  // Сначала отвязываем старый FFmpeg от состояния.
   state!.ffmpeg = null;
   state!.resource = null;
-  state!.currentTrack = null;
 
-  // Затем завершаем старый процесс.
   if (finishedFfmpeg && !finishedFfmpeg.killed) {
     finishedFfmpeg.kill();
+  }
+
+  if (repeatTrack) {
+    pendingQueueTracks.set(guildId, repeatTrack);
+  } else {
+    state!.currentTrack = null;
   }
 
   void startNextTrack(guildId);
@@ -352,9 +367,10 @@ ffmpeg.stderr?.on("data", (data) => {
   // Останавливаем плеер, только если ошибка относится
   // к FFmpeg текущего трека.
   if (state.ffmpeg === ffmpeg) {
-    state.ffmpeg = null;
-    state.player.stop(true);
-  }
+  state.ffmpeg = null;
+  state.manualSkip = true;
+  state.player.stop(true);
+}
 });
       ffmpeg.on("close", (code, signal) => {
   console.log(
@@ -434,7 +450,8 @@ function skipPlayback(guildId: string) {
     return false;
   }
 
-  return state.player.stop(true);
+  state.manualSkip = true;
+return state.player.stop(true);
 }
 
 function previousPlayback(guildId: string): boolean {
@@ -456,7 +473,7 @@ function previousPlayback(guildId: string): boolean {
   }
 
   pendingQueueTracks.set(guildId, previousTrack);
-
+state.manualSkip = true;
   return state.player.stop(true);
 }
 
