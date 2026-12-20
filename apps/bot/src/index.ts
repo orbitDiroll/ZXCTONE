@@ -181,22 +181,22 @@ function getAudioState(guildId: string): GuildAudioState {
 };
 
     player.on(AudioPlayerStatus.Idle, () => {
-      console.log(`Трек закончился на сервере ${guildId}`);
+  console.log(`Трек закончился на сервере ${guildId}`);
 
-      if (state!.ffmpeg && !state!.ffmpeg.killed) {
-        state!.ffmpeg.kill();
-      }
+  const finishedFfmpeg = state!.ffmpeg;
 
-      state!.ffmpeg = null;
-      state!.resource = null;
-state!.currentTrack = null;
+  // Сначала отвязываем старый FFmpeg от состояния.
+  state!.ffmpeg = null;
+  state!.resource = null;
+  state!.currentTrack = null;
 
-      void startNextTrack(guildId);
-    });
+  // Затем завершаем старый процесс.
+  if (finishedFfmpeg && !finishedFfmpeg.killed) {
+    finishedFfmpeg.kill();
+  }
 
-    player.on("error", (error) => {
-      console.error("Ошибка аудиоплеера:", error);
-    });
+  void startNextTrack(guildId);
+});
 
     audioStates.set(guildId, state);
   }
@@ -298,6 +298,18 @@ if (!ffmpeg.stdout) {
   ffmpeg.kill();
   throw new Error("Не удалось создать аудиопоток FFmpeg.");
 }
+ffmpeg.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") {
+    console.error("Ошибка входного потока FFmpeg:", error);
+  }
+});
+
+ffmpeg.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") {
+    console.error("Ошибка выходного потока FFmpeg:", error);
+  }
+});
+
 ffmpeg.stderr?.on("data", (data) => {
   console.log("FFmpeg:", data.toString());
 });
@@ -313,10 +325,15 @@ ffmpeg.stderr?.on("data", (data) => {
       state.resource = resource;
       state.currentTrack = track;
       ffmpeg.on("error", (error) => {
-        console.error("Ошибка FFmpeg:", error);
-        state.player.stop(true);
-      });
+  console.error("Ошибка FFmpeg:", error);
 
+  // Останавливаем плеер, только если ошибка относится
+  // к FFmpeg текущего трека.
+  if (state.ffmpeg === ffmpeg) {
+    state.ffmpeg = null;
+    state.player.stop(true);
+  }
+});
       ffmpeg.on("close", (code, signal) => {
   console.log(
     `FFmpeg завершился: code=${code}, signal=${signal}`
