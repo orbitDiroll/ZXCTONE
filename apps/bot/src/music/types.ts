@@ -11,7 +11,9 @@ export type MusicTrack = {
 
   source: TrackSource;
   sourceId: string;
-  url: string;
+  libraryTrackId: string | null;
+
+  url: string | null;
   previewUrl: string | null;
 
   duration: number | null;
@@ -26,8 +28,10 @@ export type MusicSearchResult = {
   sourceId: string;
   title: string;
   artist: string | null;
-  url: string;
+
+  url: string | null;
   previewUrl: string | null;
+
   duration: number | null;
   cover: string | null;
 

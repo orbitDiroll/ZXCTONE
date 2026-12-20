@@ -1,27 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { TrackSource } from "./types.js";
+import type { MusicTrack, TrackSource } from "./types.js";
 
 export type { TrackSource } from "./types.js";
 
-export type Track = {
-  id: string;
-  title: string;
-  requestedBy: string;
+export type Track = MusicTrack;
 
-  artist?: string | null;
-  source?: TrackSource;
-  sourceId?: string;
-  url?: string;
-  previewUrl?: string;
-  libraryTrackId?: string;
-  duration?: number;
-  cover?: string;
-
-  requesterId?: string;
-  requesterName?: string;
-};
-
-export type NewTrack = Omit<Track, "id"> & {
+export type NewTrack = Omit<MusicTrack, "id"> & {
   id?: string;
 };
 

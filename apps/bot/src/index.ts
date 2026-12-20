@@ -34,7 +34,10 @@ import {
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
 import { searchExternalSources } from "./music/search.js";
-import type { MusicSearchResult } from "./music/types.js";
+import type {
+  MusicSearchResult,
+  MusicTrack,
+} from "./music/types.js";
 import {
   getLibraryAudio,
   searchLibrary,
@@ -83,11 +86,7 @@ type GuildAudioState = {
   repeat: "off" | "all" | "one";
   starting: boolean;
   textChannelId: string | null;
-  currentTrack: {
-  title: string;
-  requestedBy: string;
-  cover?: string;
-} | null;
+  currentTrack: MusicTrack | null;
   resource: ReturnType<typeof createAudioResource> | null;
 };
 
@@ -312,11 +311,7 @@ ffmpeg.stderr?.on("data", (data) => {
 
       state.ffmpeg = ffmpeg;
       state.resource = resource;
-      state.currentTrack = {
-  title: track.title,
-  requestedBy: track.requestedBy,
-  cover: track.cover,
-};
+      state.currentTrack = track;
       ffmpeg.on("error", (error) => {
         console.error("Ошибка FFmpeg:", error);
         state.player.stop(true);
@@ -365,7 +360,7 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
       .setColor(0x1DB954)
       .setTitle("🎵 Сейчас играет")
       .setDescription(
-        `**${state.currentTrack.title}**\nДобавил: ${state.currentTrack.requestedBy}`
+        `**${state.currentTrack.title}**\nДобавил: ${state.currentTrack.requesterName}`
       );
 
     if (state.currentTrack.cover) {
@@ -633,17 +628,18 @@ try {
     interaction.user.globalName ?? interaction.user.username;
 
   const position = addToQueue(guildId, {
-    title: track.title,
-    artist: track.artist,
-    source: "itunes",
-    sourceId: track.sourceId,
-    url: track.url,
-    previewUrl: track.previewUrl,
-    cover: track.cover ?? undefined,
-    requestedBy: requesterName,
-    requesterId: interaction.user.id,
-    requesterName,
-  });
+  title: track.title,
+  artist: track.artist,
+  source: track.source,
+  sourceId: track.sourceId,
+  libraryTrackId: null,
+  url: track.url,
+  previewUrl: track.previewUrl,
+  duration: track.duration,
+  cover: track.cover,
+  requesterId: interaction.user.id,
+  requesterName: requesterName,
+});
 
   if (wasIdle) {
     void startNextTrack(guildId);
@@ -831,15 +827,18 @@ console.log(
   coverUrl,
 });
       const position = addToQueue(interaction.guildId, {
-        title: track.title,
-        artist: track.artist,
-        source: "library",
-        libraryTrackId: track.id,
-        cover: coverUrl ?? undefined,
-        requesterId: interaction.user.id,
-        requesterName,
-        requestedBy: requesterName,
-      });
+  title: track.title,
+  artist: track.artist,
+  source: "library",
+  sourceId: track.id,
+  libraryTrackId: track.id,
+  url: null,
+  previewUrl: null,
+  duration: null,
+  cover: coverUrl,
+  requesterId: interaction.user.id,
+  requesterName,
+});
 
       if (wasIdle) {
         void startNextTrack(interaction.guildId);
@@ -1008,7 +1007,7 @@ await interaction.editReply({
 
     const description = tracks
       .map((track, index) =>
-        `**${index + 1}.** ${track.title} — добавил ${track.requestedBy}`
+        `**${index + 1}.** ${track.title} — добавил ${track.requesterName}`
       )
       .join("\n");
 
