@@ -1,3 +1,4 @@
+
 import { createClient } from "@supabase/supabase-js";
 
 export type LibraryTrack = {
@@ -26,48 +27,71 @@ function getSupabase() {
   return supabase;
 }
 
+function normalize(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
 export async function searchLibrary(
   discordUserId: string,
   query: string
 ): Promise<LibraryTrack[]> {
-  const search = query.trim();
+  const search = normalize(query);
 
   if (!search) return [];
 
+  const terms = [...new Set(search.split(/\s+/))];
   const client = getSupabase();
 
-  const [titleResult, artistResult] = await Promise.all([
-    client
-      .from("tracks")
-      .select("id, title, artist, storage_path, cover_path, created_at")
-      .eq("discord_user_id", discordUserId)
-      .ilike("title", `%${search}%`)
-      .limit(10),
+  const variants = (term: string) => {
+    const alternate = term.replace(/е/g, "ё");
+    return [...new Set([term, alternate])];
+  };
 
-    client
-      .from("tracks")
-      .select("id, title, artist, storage_path, cover_path, created_at")
-      .eq("discord_user_id", discordUserId)
-      .ilike("artist", `%${search}%`)
-      .limit(10),
-  ]);
+  const searches = await Promise.all(
+    terms.flatMap((term) =>
+      variants(term).flatMap((variant) => [
+        client
+          .from("tracks")
+          .select("id, title, artist, storage_path, cover_path, created_at")
+          .eq("discord_user_id", discordUserId)
+          .ilike("title", `%${variant}%`)
+          .limit(50),
 
-  if (titleResult.error) throw titleResult.error;
-  if (artistResult.error) throw artistResult.error;
-
-  const titleTracks = (titleResult.data ?? []) as LibraryTrack[];
-const artistTracks = (artistResult.data ?? []) as LibraryTrack[];
-
-const tracks: LibraryTrack[] = [
-  ...titleTracks,
-  ...artistTracks,
-];
-
-  return Array.from(
-    new Map(tracks.map((track) => [track.id, track])).values()
+        client
+          .from("tracks")
+          .select("id, title, artist, storage_path, cover_path, created_at")
+          .eq("discord_user_id", discordUserId)
+          .ilike("artist", `%${variant}%`)
+          .limit(50),
+      ])
+    )
   );
-}
 
+  const tracks = new Map<string, LibraryTrack>();
+
+  for (const result of searches) {
+    if (result.error) throw result.error;
+
+    for (const track of (result.data ?? []) as LibraryTrack[]) {
+      tracks.set(track.id, track);
+    }
+  }
+
+  return [...tracks.values()]
+    .filter((track) => {
+      const combined = normalize(
+        `${track.title} ${track.artist ?? ""}`
+      );
+
+      return terms.every((term) => combined.includes(term));
+    })
+    .slice(0, 10);
+}
 
 export async function getLibraryAudio(
   discordUserId: string,
