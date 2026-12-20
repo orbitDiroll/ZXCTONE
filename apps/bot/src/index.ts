@@ -826,6 +826,10 @@ console.log(
 
       // Добавляем личный трек в общую очередь сервера
       const coverUrl = await getLibraryCoverUrl(track.cover_path);
+      console.log("Обложка трека:", {
+  coverPath: track.cover_path,
+  coverUrl,
+});
       const position = addToQueue(interaction.guildId, {
         title: track.title,
         artist: track.artist,
