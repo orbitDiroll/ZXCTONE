@@ -547,6 +547,7 @@ try {
       "Это короткое аудиопревью iTunes, а не полная версия песни.",
     ephemeral: true,
   });
+  await interaction.message.delete().catch(() => {});
 } catch (error) {
   await interaction.reply({
     content:
