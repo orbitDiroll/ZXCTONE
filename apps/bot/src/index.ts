@@ -128,6 +128,12 @@ function getAudioState(guildId: string): GuildAudioState {
       },
     });
 
+    player.on("stateChange", (oldState, newState) => {
+  console.log(
+    `Аудиоплеер: ${oldState.status} -> ${newState.status}`
+  );
+});
+
     state = {
   player,
   ffmpeg: null,
@@ -218,7 +224,7 @@ const ffmpeg = spawn(
   [
     "-hide_banner",
     "-loglevel",
-    "error",
+    "info",
     "-i",
     ffmpegInput,
     "-f",
@@ -231,10 +237,10 @@ const ffmpeg = spawn(
   ],
   {
     stdio: [
-      audioBuffer ? "pipe" : "ignore",
-      "pipe",
-      "ignore",
-    ],
+    audioBuffer ? "pipe" : "ignore",
+    "pipe",
+    "pipe",
+  ],
   }
 );
 
@@ -242,6 +248,9 @@ if (!ffmpeg.stdout) {
   ffmpeg.kill();
   throw new Error("Не удалось создать аудиопоток FFmpeg.");
 }
+ffmpeg.stderr?.on("data", (data) => {
+  console.log("FFmpeg:", data.toString());
+});
 
       const resource = createAudioResource(ffmpeg.stdout, {
         inputType: StreamType.Raw,
