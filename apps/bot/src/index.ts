@@ -54,6 +54,16 @@ if (!token) {
 const ffmpegExecutable =
   typeof ffmpegStatic === "string" ? ffmpegStatic : "";
 
+  const ffmpegVersion = spawn(ffmpegExecutable, ["-version"]);
+
+ffmpegVersion.stdout?.on("data", (data) => {
+  console.log("Версия FFmpeg:", data.toString());
+});
+
+ffmpegVersion.stderr?.on("data", (data) => {
+  console.log("FFmpeg version info:", data.toString());
+});
+
 if (!ffmpegExecutable) {
   throw new Error("FFmpeg не найден!");
 }
