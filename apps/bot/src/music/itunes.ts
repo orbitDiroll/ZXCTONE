@@ -18,7 +18,7 @@ async function search(query: string): Promise<MusicSearchResult[]> {
     term: query,
     media: "music",
     entity: "song",
-    limit: "10",
+    limit: "25",
   });
 
   const response = await fetch(
@@ -46,6 +46,13 @@ async function search(query: string): Promise<MusicSearchResult[]> {
     }));
 }
 
+function normalize(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
 export async function searchITunes(
   query: string
 ): Promise<MusicSearchResult[]> {
@@ -55,21 +62,44 @@ export async function searchITunes(
     return [];
   }
 
-  const exactResults = await search(normalizedQuery);
-
-  if (exactResults.length > 0) {
-    return exactResults;
-  }
-
-  // Запасной поиск по исполнителю
   const parts = normalizedQuery.split(/\s+/);
-  const artistQuery = parts.length > 2
-    ? parts.slice(-2).join(" ")
-    : normalizedQuery;
 
-  if (artistQuery === normalizedQuery) {
-    return [];
+  const queries = [
+    normalizedQuery,
+    ...(parts.length > 2
+      ? [parts.slice(-2).join(" "), parts.slice(0, -1).join(" ")]
+      : []),
+  ];
+
+  const uniqueQueries = [...new Set(queries)];
+
+  const allResults = await Promise.all(
+    uniqueQueries.map((item) => search(item))
+  );
+
+  const results = new Map<string, MusicSearchResult>();
+
+  for (const batch of allResults) {
+    for (const track of batch) {
+      const existing = results.get(track.sourceId);
+
+      if (!existing || (!existing.playable && track.playable)) {
+        results.set(track.sourceId, track);
+      }
+    }
   }
 
-  return search(artistQuery);
+  const normalizedSearch = normalize(normalizedQuery);
+
+  return [...results.values()]
+    .sort((a, b) => {
+      const aTitle = normalize(a.title);
+      const bTitle = normalize(b.title);
+
+      const aExact = aTitle === normalizedSearch ? 1 : 0;
+      const bExact = bTitle === normalizedSearch ? 1 : 0;
+
+      return bExact - aExact;
+    })
+    .slice(0, 10);
 }

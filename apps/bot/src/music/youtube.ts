@@ -33,9 +33,21 @@ export async function searchYouTube(
     throw new Error("Не найден YOUTUBE_API_KEY в .env");
   }
 
+  const normalizedQuery = query.trim();
+
+  if (!normalizedQuery) {
+    return [];
+  }
+
+  const lowerQuery = normalizedQuery.toLowerCase();
+
+  const wantsRemix = /\bremix\b/i.test(lowerQuery);
+  const wantsCover = /\bcover\b/i.test(lowerQuery);
+  const wantsMashup = /\bmashup\b/i.test(lowerQuery);
+
   const params = new URLSearchParams({
     part: "snippet",
-    q: query,
+    q: normalizedQuery,
     type: "video",
     maxResults: "10",
     key: apiKey,
@@ -54,20 +66,30 @@ export async function searchYouTube(
   const data =
     (await response.json()) as YouTubeSearchResponse;
 
-  return (data.items ?? [])
-  .filter((item) => {
-    const title = item.snippet?.title?.toLowerCase() ?? "";
+  const tracks = (data.items ?? [])
+    .filter((item) => {
+      const title = item.snippet?.title?.toLowerCase() ?? "";
 
-    return (
-      item.id?.videoId &&
-      !title.includes("shorts") &&
-      !title.includes("remix") &&
-      !title.includes("mashup") &&
-      !title.includes("cover")
-    );
-  })
-  .slice(0, 5)
-  .map((item) => {
+      if (!item.id?.videoId) {
+        return false;
+      }
+
+      if (
+        !wantsRemix &&
+        !wantsCover &&
+        !wantsMashup &&
+        (
+          title.includes("remix") ||
+          title.includes("mashup") ||
+          title.includes("cover")
+        )
+      ) {
+        return false;
+      }
+
+      return true;
+    })
+    .map((item) => {
       const videoId = item.id!.videoId!;
 
       return {
@@ -79,4 +101,6 @@ export async function searchYouTube(
         url: `https://www.youtube.com/watch?v=${videoId}`,
       };
     });
+
+  return tracks.slice(0, 5);
 }
