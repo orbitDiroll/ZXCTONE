@@ -31,6 +31,7 @@ import {
   addToQueue,
   getQueue,
   getNextTrack,
+  moveInQueue,
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
 import { searchExternalSources } from "./music/search.js";
@@ -1011,31 +1012,27 @@ await interaction.editReply({
       deleteReplyLater(interaction);
     return;
   }
-  if (interaction.commandName === "queue") {
+    if (interaction.commandName === "move") {
     if (!interaction.guildId) return;
 
-    const tracks = getQueue(interaction.guildId);
+    const from = interaction.options.getInteger("from", true) - 1;
+    const to = interaction.options.getInteger("to", true) - 1;
 
-    if (tracks.length === 0) {
-  await interaction.reply("🎵 Очередь пока пустая!");
-  deleteReplyLater(interaction);
-  return;
-}
+    const success = moveInQueue(interaction.guildId, from, to);
 
-    const description = tracks
-      .map((track, index) =>
-        `**${index + 1}.** ${track.title} — добавил ${track.requesterName}`
-      )
-      .join("\n");
+    if (!success) {
+      await interaction.reply(
+        "❌ Не удалось переместить трек. Проверь номера треков в очереди."
+      );
+      deleteReplyLater(interaction);
+      return;
+    }
 
-    await interaction.reply({
-      embeds: [{
-        color: 0x1DB954,
-        title: "🎧 Очередь Melody Music",
-        description,
-      }],
-    });
+    await interaction.reply(
+      `✅ Трек перемещён с позиции ${from + 1} на позицию ${to + 1}.`
+    );
     deleteReplyLater(interaction);
+        return;
   }
 });
 

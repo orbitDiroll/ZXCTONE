@@ -63,6 +63,33 @@ export function removeFromQueue(
   return queue.splice(index, 1)[0];
 }
 
+export function moveInQueue(
+  guildId: string,
+  fromIndex: number,
+  toIndex: number
+): boolean {
+  const queue = queues.get(guildId);
+
+  if (!queue) return false;
+
+  if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= queue.length ||
+    toIndex >= queue.length
+  ) {
+    return false;
+  }
+
+  const [track] = queue.splice(fromIndex, 1);
+
+  queue.splice(toIndex, 0, track);
+
+  return true;
+}
+
 export function clearQueue(guildId: string): void {
   queues.delete(guildId);
 }

@@ -60,6 +60,24 @@ const commands = [
   new SlashCommandBuilder()
     .setName("queue")
     .setDescription("Показать очередь музыки"),
+
+  new SlashCommandBuilder()
+    .setName("move")
+    .setDescription("Переместить трек в очереди")
+    .addIntegerOption(option =>
+      option
+        .setName("from")
+        .setDescription("Номер трека")
+        .setMinValue(1)
+        .setRequired(true)
+    )
+    .addIntegerOption(option =>
+      option
+        .setName("to")
+        .setDescription("Новое место трека")
+        .setMinValue(1)
+        .setRequired(true)
+    ),
 ].map(command => command.toJSON());
 const rest = new REST({ version: "10" }).setToken(token);
 
