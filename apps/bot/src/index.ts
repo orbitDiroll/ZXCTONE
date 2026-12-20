@@ -952,6 +952,33 @@ await interaction.editReply({
   return;
 }
 
+  if (interaction.commandName === "queue") {
+    if (!interaction.guildId) {
+      await interaction.reply("Эта команда работает только на сервере.");
+      return;
+    }
+
+    const queue = getQueue(interaction.guildId);
+
+    if (queue.length === 0) {
+      await interaction.reply("🎵 Очередь пока пуста.");
+      return;
+    }
+
+    const description = queue
+      .map((track, index) =>
+        `**${index + 1}. ${track.title}** — ${track.artist ?? "Неизвестный исполнитель"}`
+      )
+      .join("\n");
+
+    await interaction.reply({
+      content: `📋 **Очередь музыки:**\n\n${description}`,
+    });
+
+    deleteReplyLater(interaction);
+    return;
+  }
+
   if (interaction.commandName === "pause") {
     if (!interaction.guildId) return;
 
@@ -1012,8 +1039,11 @@ await interaction.editReply({
       deleteReplyLater(interaction);
     return;
   }
-    if (interaction.commandName === "move") {
-    if (!interaction.guildId) return;
+      if (interaction.commandName === "move") {
+    if (!interaction.guildId) {
+      await interaction.reply("Эта команда работает только на сервере.");
+      return;
+    }
 
     const from = interaction.options.getInteger("from", true) - 1;
     const to = interaction.options.getInteger("to", true) - 1;
@@ -1032,7 +1062,7 @@ await interaction.editReply({
       `✅ Трек перемещён с позиции ${from + 1} на позицию ${to + 1}.`
     );
     deleteReplyLater(interaction);
-        return;
+    return;
   }
 });
 
