@@ -570,6 +570,11 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  console.log("DISCORD INTERACTION:", {
+    type: interaction.type,
+    command: interaction.isChatInputCommand() ? interaction.commandName : null,
+    user: interaction.user.tag,
+  });
     if (interaction.isButton()) {
     const guildId = interaction.guildId;
     const match = interaction.customId.match(
