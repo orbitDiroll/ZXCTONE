@@ -36,6 +36,7 @@ import {
   getNextTrack,
   getPreviousTrack,
   moveInQueue,
+  removeFromQueue,
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
 import { searchExternalSources } from "./music/search.js";
@@ -468,6 +469,13 @@ function setPlaybackVolume(guildId: string, volume: number) {
 
 function createMusicPanel(state: GuildAudioState) {
   const track = state.currentTrack;
+    const guildId = [...audioStates.entries()].find(
+    ([, value]) => value === state
+  )?.[0];
+
+  const upcomingTracks = guildId
+    ? getQueue(guildId).slice(0, 5)
+    : [];
 
   const status =
     state.player.state.status === AudioPlayerStatus.Playing
@@ -490,17 +498,26 @@ function createMusicPanel(state: GuildAudioState) {
       ].join("\n")
     )
     .addFields(
-      {
-        name: "🎧 Статус",
-        value: status,
-        inline: true,
-      },
-      {
-        name: "🔊 Громкость",
-        value: `${Math.round(state.volume * 100)}%`,
-        inline: true,
-      }
-    )
+  {
+    name: "🎧 Статус",
+    value: status,
+    inline: true,
+  },
+  {
+    name: "🔊 Громкость",
+    value: `${Math.round(state.volume * 100)}%`,
+    inline: true,
+  },
+  {
+    name: "📋 Следующие треки",
+    value: upcomingTracks.length > 0
+      ? upcomingTracks
+          .map((item, index) => `**${index + 1}.** ${item.title}`)
+          .join("\n")
+      : "Очередь пуста",
+    inline: false,
+  }
+)
     .setFooter({
       text: "ZXCTONE • MUSIC PLAYER",
     });
@@ -693,6 +710,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (wasIdle) {
         void startNextTrack(interaction.guildId);
       }
+      else {
+  void updateNowPlayingMessage(interaction.guildId);
+}
 
       await interaction.editReply(
         `🎵 Добавлено из библиотеки: **${track.title}**\nПозиция: ${position}`
@@ -869,8 +889,10 @@ try {
 });
 
   if (wasIdle) {
-    void startNextTrack(guildId);
-  }
+  void startNextTrack(guildId);
+} else {
+  void updateNowPlayingMessage(guildId);
+}
 
   await interaction.editReply({
   content:
@@ -1052,8 +1074,10 @@ console.log(
 });
 
       if (wasIdle) {
-        void startNextTrack(interaction.guildId);
-      }
+  void startNextTrack(interaction.guildId);
+} else {
+  void updateNowPlayingMessage(interaction.guildId);
+}
 
       await interaction.editReply(
         `🎵 **Добавлено из твоей библиотеки!**\n` +
