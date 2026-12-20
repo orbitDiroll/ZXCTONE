@@ -708,6 +708,14 @@ if (interaction.commandName === "play") {
       song
     );
 
+    console.log(
+  `Поиск в библиотеке: "${song}", пользователь: ${interaction.user.id}`
+);
+
+console.log(
+  `Найдено в личной библиотеке: ${libraryResults.length}`
+);
+
     if (libraryResults.length === 1) {
       const track = libraryResults[0];
 
