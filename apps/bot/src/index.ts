@@ -92,6 +92,12 @@ type GuildAudioState = {
 };
 
 const audioStates = new Map<string, GuildAudioState>();
+const playbackHistory = new Map<string, MusicTrack[]>();
+const historyPositions = new Map<string, number>();
+const historyPlaybackTargets = new Map<
+  string,
+  { track: MusicTrack; index: number }
+>();
 const nowPlayingMessages = new Map<
   string,
   import("discord.js").Message
@@ -221,7 +227,16 @@ async function startNextTrack(guildId: string): Promise<void> {
   state.starting = true;
 
   while (true) {
-    const track = getNextTrack(guildId);
+    const historyTarget = historyPlaybackTargets.get(guildId);
+
+let track: MusicTrack | undefined;
+
+if (historyTarget) {
+  track = historyTarget.track;
+  historyPlaybackTargets.delete(guildId);
+} else {
+  track = getNextTrack(guildId);
+}
 
     if (!track) {
       console.log(`Очередь на сервере ${guildId} закончилась.`);
@@ -325,6 +340,19 @@ ffmpeg.stderr?.on("data", (data) => {
       state.ffmpeg = ffmpeg;
       state.resource = resource;
       state.currentTrack = track;
+      const history = playbackHistory.get(guildId) ?? [];
+
+if (historyTarget) {
+  historyPositions.set(guildId, historyTarget.index);
+} else {
+  const position = historyPositions.get(guildId) ?? -1;
+
+  history.splice(position + 1);
+  history.push(track);
+
+  playbackHistory.set(guildId, history);
+  historyPositions.set(guildId, history.length - 1);
+}
       ffmpeg.on("error", (error) => {
   console.error("Ошибка FFmpeg:", error);
 
@@ -427,6 +455,34 @@ function skipPlayback(guildId: string) {
   return state.player.stop(true);
 }
 
+function previousPlayback(guildId: string): boolean {
+  const state = audioStates.get(guildId);
+
+  if (
+    !state ||
+    state.starting ||
+    !state.currentTrack ||
+    state.player.state.status === AudioPlayerStatus.Idle
+  ) {
+    return false;
+  }
+
+  const history = playbackHistory.get(guildId) ?? [];
+  const currentPosition = historyPositions.get(guildId) ?? -1;
+  const previousIndex = currentPosition - 1;
+
+  if (previousIndex < 0 || !history[previousIndex]) {
+    return false;
+  }
+
+  historyPlaybackTargets.set(guildId, {
+    track: history[previousIndex],
+    index: previousIndex,
+  });
+
+  return state.player.stop(true);
+}
+
 function setPlaybackVolume(guildId: string, volume: number) {
   const state = audioStates.get(guildId);
 
@@ -462,6 +518,12 @@ function createMusicPanel() {
 
   const row = new ActionRowBuilder<ButtonBuilder>()
     .addComponents(
+            new ButtonBuilder()
+        .setCustomId("music_previous")
+        .setEmoji("⏮️")
+        .setLabel("Назад")
+        .setStyle(ButtonStyle.Secondary),
+
       new ButtonBuilder()
         .setCustomId("music_pause")
         .setEmoji("⏸️")
@@ -699,6 +761,9 @@ return;
     await interaction.deferUpdate();
 
     switch (interaction.customId) {
+            case "music_previous":
+        previousPlayback(guildId);
+        break;
       case "music_pause":
         pausePlayback(guildId);
         break;
