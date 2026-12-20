@@ -529,6 +529,8 @@ if (
   return;
 }
 
+await interaction.deferReply({ ephemeral: true });
+
 try {
   if (!interaction.guild || !guildId) {
     throw new Error("Не удалось определить сервер.");
@@ -563,22 +565,20 @@ try {
     void startNextTrack(guildId);
   }
 
-  await interaction.reply({
-    content:
-      `🎵 **Добавлено в очередь!**\n` +
-      `Название: ${track.title}\n` +
-      `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
-      `Позиция: ${position}\n\n` +
-      "Это короткое аудиопревью iTunes, а не полная версия песни.",
-    ephemeral: true,
-  });
+  await interaction.editReply({
+  content:
+    `🎵 **Добавлено в очередь!**\n` +
+    `Название: ${track.title}\n` +
+    `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
+    `Позиция: ${position}\n\n` +
+    "Это короткое аудиопревью iTunes, а не полная версия песни.",
+});
 } catch (error) {
-  await interaction.reply({
+  await interaction.editReply({
     content:
       error instanceof Error
         ? `Не удалось добавить трек: ${error.message}`
         : "Не удалось добавить трек в очередь.",
-    ephemeral: true,
   });
 }
 
