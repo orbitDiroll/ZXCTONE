@@ -203,7 +203,8 @@ async function startNextTrack(guildId: string): Promise<void> {
     }
 
     try {
-      let ffmpegInput: string;
+      
+let ffmpegInput = "pipe:0";
 let audioBuffer: Buffer | null = null;
 
 if (track.source === "library") {
@@ -217,17 +218,30 @@ if (track.source === "library") {
     track.requesterId,
     track.libraryTrackId
   );
-
-  ffmpegInput = "pipe:0";
 } else if (track.source === "itunes" && track.previewUrl) {
-  console.log(`Загружаю iTunes-превью: ${track.title}`);
+  console.log(`Скачиваю iTunes-превью: ${track.title}`);
 
-  ffmpegInput = track.previewUrl;
+  const response = await fetch(track.previewUrl, {
+    signal: AbortSignal.timeout(20000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`iTunes вернул ошибку HTTP ${response.status}`);
+  }
+
+  audioBuffer = Buffer.from(await response.arrayBuffer());
+
+  if (audioBuffer.length === 0) {
+    throw new Error("iTunes вернул пустое аудио.");
+  }
+
+  console.log(`iTunes-превью загружено: ${audioBuffer.length} байт`);
 } else {
   throw new Error(
     "Для этого источника пока не настроено воспроизведение."
   );
 }
+
 
 const ffmpeg = spawn(
   ffmpegExecutable,
