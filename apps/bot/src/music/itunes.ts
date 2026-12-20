@@ -1,3 +1,4 @@
+
 import type { MusicSearchResult } from "./types.js";
 
 type ITunesResponse = {
@@ -12,17 +13,9 @@ type ITunesResponse = {
   }[];
 };
 
-export async function searchITunes(
-  query: string
-): Promise<MusicSearchResult[]> {
-  const normalizedQuery = query.trim();
-
-  if (!normalizedQuery) {
-    return [];
-  }
-
+async function search(query: string): Promise<MusicSearchResult[]> {
   const params = new URLSearchParams({
-    term: normalizedQuery,
+    term: query,
     media: "music",
     entity: "song",
     limit: "10",
@@ -46,9 +39,37 @@ export async function searchITunes(
       title: track.trackName!,
       artist: track.artistName ?? null,
       url: track.trackViewUrl ?? "",
-        previewUrl: track.previewUrl ?? null,
-        duration: track.trackTimeMillis ?? null,
+      previewUrl: track.previewUrl ?? null,
+      duration: track.trackTimeMillis ?? null,
       cover: track.artworkUrl100 ?? null,
       playable: Boolean(track.previewUrl),
     }));
+}
+
+export async function searchITunes(
+  query: string
+): Promise<MusicSearchResult[]> {
+  const normalizedQuery = query.trim();
+
+  if (!normalizedQuery) {
+    return [];
+  }
+
+  const exactResults = await search(normalizedQuery);
+
+  if (exactResults.length > 0) {
+    return exactResults;
+  }
+
+  // Запасной поиск по исполнителю
+  const parts = normalizedQuery.split(/\s+/);
+  const artistQuery = parts.length > 2
+    ? parts.slice(-2).join(" ")
+    : normalizedQuery;
+
+  if (artistQuery === normalizedQuery) {
+    return [];
+  }
+
+  return search(artistQuery);
 }
