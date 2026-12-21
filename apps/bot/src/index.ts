@@ -897,11 +897,12 @@ async function connectToVoiceChannelInternal(
 
   if (!connection) {
     connection = joinVoiceChannel({
-      channelId: voiceChannel.id,
-      guildId,
-      adapterCreator: guild.voiceAdapterCreator,
-      selfDeaf: true,
-    });
+  channelId: voiceChannel.id,
+  guildId,
+  adapterCreator: guild.voiceAdapterCreator,
+  selfDeaf: true,
+  debug: true,
+});
 
     connection.on("stateChange", (oldState, newState) => {
   console.log(
@@ -919,7 +920,21 @@ connection.on("error", (error) => {
 });
 
 connection.on("debug", (message) => {
-  console.log("Discord Voice Debug:", message);
+  console.log("[VOICE DEBUG]", message);
+});
+
+connection.on("stateChange", (oldState, newState) => {
+  console.log("[VOICE STATE]", {
+    from: oldState.status,
+    to: newState.status,
+    reason: newState.status === VoiceConnectionStatus.Disconnected
+      ? newState.reason
+      : undefined,
+  });
+});
+
+connection.on("error", (error) => {
+  console.error("[VOICE ERROR]", error);
 });
   }
 
