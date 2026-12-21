@@ -2723,10 +2723,12 @@ function cancelDeletePlaylist() {
                       }
                     }}
                   >
-                    <div
-                      className={`recent-cover ${track.color}`}
-                    >
-                      {track.icon}
+                    <div className={`recent-cover ${track.color}`}>
+  {track.coverImage ? (
+    <img src={track.coverImage} alt="" />
+  ) : (
+    track.icon
+  )}
                       <span className="recent-play">
                         ▶
                       </span>
