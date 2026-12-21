@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import {
   isDiscordActivity,
   readyDiscordSdk,
@@ -6,20 +6,87 @@ import {
 } from "./discord";
 import "./App.css";
 
+declare global {
+  interface Window {
+    YT?: any;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let youtubeApiPromise: Promise<void> | null = null;
+
+function loadYouTubeApi(): Promise<void> {
+  if (window.YT?.Player) {
+    return Promise.resolve();
+  }
+
+  if (youtubeApiPromise) {
+    return youtubeApiPromise;
+  }
+
+  youtubeApiPromise = new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      youtubeApiPromise = null;
+      reject(new Error("Не удалось загрузить YouTube API"));
+    }, 15000);
+
+    window.onYouTubeIframeAPIReady = () => {
+      window.clearTimeout(timeout);
+      resolve();
+    };
+
+    const existingScript = document.querySelector(
+      'script[src="https://www.youtube.com/iframe_api"]'
+    );
+
+    if (!existingScript) {
+      const script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api";
+      script.async = true;
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        youtubeApiPromise = null;
+        reject(new Error("Ошибка загрузки YouTube API"));
+      };
+      document.head.appendChild(script);
+    }
+  });
+
+  return youtubeApiPromise;
+}
+
 /* =========================================
    TYPES
 ========================================= */
+
 
 type LocalTrack = {
   id: string;
   title: string;
   artist: string;
   color: string;
-    icon: string;
+  icon: string;
   coverImage?: string;
   coverSource?: "automatic" | "manual";
   url?: string;
   blob?: Blob;
+
+  source?: "library" | "youtube";
+  videoId?: string;
+  duration?: number | null;
+};
+
+
+type YouTubeSearchResult = {
+  id: string;
+  source: "youtube";
+  videoId: string;
+  title: string;
+  artist: string;
+  coverImage: string | null;
+  duration: number | null;
+  url: string;
+  embeddable: boolean;
 };
 
 type Playlist = {
@@ -329,6 +396,55 @@ async function apiRequest(
   return response.json();
 }
 
+async function searchYouTubeTracks() {
+  const query = searchQuery.trim();
+
+  if (!query) {
+    setYoutubeResults([]);
+    setYoutubeError("Введи название трека");
+    return;
+  }
+
+  try {
+    setYoutubeLoading(true);
+    setYoutubeError("");
+
+    const result = await apiRequest(
+      `/api/youtube/search?q=${encodeURIComponent(query)}`
+    ) as { tracks: YouTubeSearchResult[] };
+
+    setYoutubeResults(result.tracks ?? []);
+
+    if (!result.tracks?.length) {
+      setYoutubeError("Ничего не найдено");
+    }
+  } catch (error) {
+    console.error("YouTube search error:", error);
+    setYoutubeError("Не удалось выполнить поиск YouTube");
+    setYoutubeResults([]);
+  } finally {
+    setYoutubeLoading(false);
+  }
+}
+
+function addYouTubeTrackToQueue(track: YouTubeSearchResult) {
+  setYoutubeQueueTracks((previous) => {
+    if (previous.some((item) => item.id === track.id)) {
+      return previous;
+    }
+
+    return [...previous, track];
+  });
+
+  setPlaybackQueue((previous) => {
+    if (previous.includes(track.id)) {
+      return previous;
+    }
+
+    return [...previous, track.id];
+  });
+}
+
 
 
 async function uploadTrackCover(
@@ -381,6 +497,16 @@ async function uploadTrackCover(
 
 
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [youtubeResults, setYoutubeResults] =
+  React.useState<YouTubeSearchResult[]>([]);
+  const [youtubeQueueTracks, setYoutubeQueueTracks] =
+  React.useState<YouTubeSearchResult[]>([]);
+
+const [youtubeLoading, setYoutubeLoading] =
+  React.useState(false);
+
+const [youtubeError, setYoutubeError] =
+  React.useState("");
   const [sortMode, setSortMode] = React.useState<
   "added" | "title" | "artist"
 >("added");
@@ -521,6 +647,11 @@ const [editingPlaylistId, setEditingPlaylistId] =
   --------------------------------------- */
 
   const audioRef = React.useRef<HTMLAudioElement>(null);
+  const youtubeContainerRef = React.useRef<HTMLDivElement>(null);
+const youtubePlayerRef = React.useRef<any>(null);
+const youtubeReadyRef = React.useRef(false);
+const repeatModeRef = React.useRef(repeatMode);
+const nextTrackRef = React.useRef<() => void>(() => {});
   /* ---------------------------------------
    AUDIO ANALYZER SETUP
 --------------------------------------- */
@@ -642,7 +773,33 @@ React.useEffect(() => {
      DERIVED DATA
   --------------------------------------- */
 
-const activeTrack = tracks.find(
+const youtubePlayableTracks = [
+  ...youtubeQueueTracks,
+  ...youtubeResults.filter(
+    (result) =>
+      !youtubeQueueTracks.some(
+        (queued) => queued.id === result.id
+      )
+  ),
+].map((track) => ({
+  id: track.id,
+  title: track.title,
+  artist: track.artist,
+  color: "violet",
+  icon: "▶",
+  coverImage: track.coverImage ?? undefined,
+  source: "youtube" as const,
+  videoId: track.videoId,
+  duration: track.duration,
+  url: track.url,
+}));
+
+const playbackTracks = [
+  ...tracks,
+  ...youtubePlayableTracks,
+];
+
+const activeTrack = playbackTracks.find(
   (track) => track.id === currentTrackId
 );
 
@@ -678,11 +835,11 @@ const favoriteTracks = tracks.filter((track) =>
 );
 
 const recentTracks = recentTrackIds
-  .map((id) => tracks.find((track) => track.id === id))
+  .map((id) => playbackTracks.find((track) => track.id === id))
   .filter((track): track is LocalTrack => Boolean(track));
 
 const upcomingTracks = playbackQueue
-  .map((id) => tracks.find((track) => track.id === id))
+  .map((id) => playbackTracks.find((track) => track.id === id))
   .filter((track): track is LocalTrack => Boolean(track));
 
   
@@ -799,12 +956,36 @@ if (track.coverImage) {
   }, [playlists]);
 
   React.useEffect(() => {
-    localStorage.setItem(VOLUME_KEY, String(volume));
+  if (audioRef.current) {
+    audioRef.current.volume = volume;
+  }
 
-    if (audioRef.current) {
-      audioRef.current.volume = volume;
+  if (youtubePlayerRef.current && youtubeReadyRef.current) {
+    youtubePlayerRef.current.setVolume(volume * 100);
+  }
+}, [volume]);
+
+React.useEffect(() => {
+  if (!currentTrackId?.startsWith("youtube:")) return;
+
+  const interval = window.setInterval(() => {
+    const player = youtubePlayerRef.current;
+
+    if (!player || !youtubeReadyRef.current) return;
+
+    const time = player.getCurrentTime();
+    const total = player.getDuration();
+
+    setCurrentTime(time);
+    setProgress(time);
+
+    if (total > 0) {
+      setDuration(total);
     }
-  }, [volume]);
+  }, 500);
+
+  return () => window.clearInterval(interval);
+}, [currentTrackId]);
 
   React.useEffect(() => {
   localStorage.setItem(
@@ -1251,7 +1432,7 @@ function saveLyrics() {
   --------------------------------------- */
 
  function startTrack(index: number, saveHistory = true) {
-  const track = tracks[index];
+  const track = playbackTracks[index];
 
   if (!track) return;
 
@@ -1278,12 +1459,21 @@ function saveLyrics() {
   setDuration(0);
   setIsPlaying(true);
 
-  if (currentTrackId === track.id && audioRef.current) {
-    audioRef.current.currentTime = 0;
+  if (currentTrackId === track.id) {
+    if ("videoId" in track) {
+      const player = youtubePlayerRef.current;
 
-    audioRef.current.play().catch(() => {
-      setIsPlaying(false);
-    });
+      if (player && youtubeReadyRef.current) {
+        player.seekTo(0, true);
+        player.playVideo();
+      }
+    } else if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+
+      audioRef.current.play().catch(() => {
+        setIsPlaying(false);
+      });
+    }
   } else {
     setCurrentTrackId(track.id);
   }
@@ -1293,11 +1483,11 @@ function saveLyrics() {
   --------------------------------------- */
 
   function playTrack(index: number) {
-    const track = tracks[index];
+    const track = playbackTracks[index];
 
     if (!track) return;
 
-    const ids = tracks.map((item) => item.id);
+    const ids = playbackTracks.map((item) => item.id);
 
     const remaining = ids.filter(
       (id) => id !== track.id
@@ -1322,13 +1512,100 @@ function saveLyrics() {
   let cancelled = false;
 
   async function loadAndPlay() {
-    const track = tracks.find(
+    const track = playbackTracks.find(
       (item) => item.id === currentTrackId
     );
 
     const audio = audioRef.current;
 
-    if (!track || !audio) return;
+    if (!track) return;
+
+    const isYouTube = "videoId" in track;
+
+    if (isYouTube) {
+      audio?.pause();
+
+      try {
+        await loadYouTubeApi();
+
+        if (cancelled || !youtubeContainerRef.current) return;
+
+        const videoId = track.videoId;
+
+        if (youtubePlayerRef.current) {
+          youtubePlayerRef.current.destroy();
+          youtubePlayerRef.current = null;
+        }
+
+        youtubeReadyRef.current = false;
+
+        const playerElement = document.createElement("div");
+        youtubeContainerRef.current.replaceChildren(playerElement);
+
+        youtubePlayerRef.current = new window.YT!.Player(
+          playerElement,
+          {
+            width: "356",
+            height: "200",
+            videoId,
+            playerVars: {
+              autoplay: 1,
+              controls: 0,
+              playsinline: 1,
+              origin: window.location.origin,
+            },
+            events: {
+              onReady: (event: any) => {
+                if (cancelled) return;
+
+                youtubeReadyRef.current = true;
+                event.target.setVolume(volume * 100);
+                event.target.playVideo();
+                setIsPlaying(true);
+                setDuration(event.target.getDuration() || 0);
+              },
+              onStateChange: (event: any) => {
+                if (cancelled) return;
+
+                if (event.data === 1) {
+                  setIsPlaying(true);
+                }
+
+                if (event.data === 2) {
+                  setIsPlaying(false);
+                }
+
+                if (event.data === 0) {
+                  if (repeatMode === "one") {
+                    event.target.seekTo(0, true);
+                    event.target.playVideo();
+                  } else {
+                    nextTrack();
+                  }
+                }
+              },
+              onError: (event: any) => {
+                console.error("Ошибка YouTube Player:", event.data);
+                setIsPlaying(false);
+              },
+            },
+          }
+        );
+      } catch (error) {
+        console.error("Не удалось запустить YouTube:", error);
+        setIsPlaying(false);
+      }
+
+      return;
+    }
+
+    if (!audio) return;
+
+    if (youtubePlayerRef.current) {
+      youtubePlayerRef.current.destroy();
+      youtubePlayerRef.current = null;
+      youtubeReadyRef.current = false;
+    }
 
     try {
       let audioUrl = track.url;
@@ -1357,7 +1634,7 @@ function saveLyrics() {
         );
       }
 
-      if (cancelled || !audio) return;
+      if (cancelled) return;
 
       audio.src = audioUrl;
       audio.volume = volume;
@@ -1386,7 +1663,7 @@ function saveLyrics() {
 
  
 function nextTrack() {
-  if (tracks.length === 0) return;
+  if (playbackTracks.length === 0) return;
 
   const remaining = [...playbackQueue];
 
@@ -1394,9 +1671,9 @@ function nextTrack() {
   while (remaining.length > 0) {
     const nextId = remaining.shift()!;
 
-    const nextIndex = tracks.findIndex(
-      (track) => track.id === nextId
-    );
+    const nextIndex = playbackTracks.findIndex(
+  (track) => track.id === nextId
+);
 
     if (nextIndex !== -1) {
       setPlaybackQueue(remaining);
@@ -1408,8 +1685,8 @@ function nextTrack() {
   // Если очередь закончилась и включён Repeat All
   if (repeatMode === "all" && repeatSourceIds.length > 0) {
     const validIds = repeatSourceIds.filter((id) =>
-      tracks.some((track) => track.id === id)
-    );
+  playbackTracks.some((track) => track.id === id)
+);
 
     if (validIds.length > 0) {
       const currentPosition = validIds.indexOf(currentTrackId ?? "");
@@ -1438,9 +1715,9 @@ function nextTrack() {
           ...validIds.slice(0, nextPosition),
         ];
 
-        const nextIndex = tracks.findIndex(
-          (track) => track.id === nextId
-        );
+        const nextIndex = playbackTracks.findIndex(
+  (track) => track.id === nextId
+);
 
         if (nextIndex !== -1) {
           setPlaybackQueue(orderedIds);
@@ -1451,9 +1728,9 @@ function nextTrack() {
 
       const [nextId, ...newQueue] = orderedIds;
 
-      const nextIndex = tracks.findIndex(
-        (track) => track.id === nextId
-      );
+      const nextIndex = playbackTracks.findIndex(
+  (track) => track.id === nextId
+);
 
       if (nextIndex !== -1) {
         setPlaybackQueue(newQueue);
@@ -1467,6 +1744,9 @@ function nextTrack() {
   setIsPlaying(false);
 }
 
+repeatModeRef.current = repeatMode;
+nextTrackRef.current = nextTrack;
+
 
   /* ---------------------------------------
      PREVIOUS TRACK
@@ -1474,11 +1754,26 @@ function nextTrack() {
 
  
 function previousTrack() {
-  const audio = audioRef.current;
+  const isYouTube = currentTrackId?.startsWith("youtube:");
 
-  if (audio && audio.currentTime > 3) {
-    audio.currentTime = 0;
-    return;
+  if (isYouTube) {
+    const player = youtubePlayerRef.current;
+
+    if (
+      player &&
+      youtubeReadyRef.current &&
+      player.getCurrentTime() > 3
+    ) {
+      player.seekTo(0, true);
+      return;
+    }
+  } else {
+    const audio = audioRef.current;
+
+    if (audio && audio.currentTime > 3) {
+      audio.currentTime = 0;
+      return;
+    }
   }
 
   const history = [...playbackHistory];
@@ -1486,7 +1781,7 @@ function previousTrack() {
   while (history.length > 0) {
     const previousId = history.pop()!;
 
-    const previousIndex = tracks.findIndex(
+    const previousIndex = playbackTracks.findIndex(
       (track) => track.id === previousId
     );
 
@@ -1506,56 +1801,76 @@ function previousTrack() {
   --------------------------------------- */
 
   function togglePlay() {
-    const audio = audioRef.current;
+  const isYouTube = currentTrackId?.startsWith("youtube:");
 
-    if (!audio) return;
+  if (isYouTube) {
+    const player = youtubePlayerRef.current;
+
+    if (!player || !youtubeReadyRef.current) return;
 
     if (isPlaying) {
-      audio.pause();
-      return;
+      player.pauseVideo();
+    } else {
+      player.playVideo();
     }
 
-    if (
-  currentTrackId &&
-  tracks.some((track) => track.id === currentTrackId)
-) {
-      if (audioContextRef.current?.state === "suspended") {
-  audioContextRef.current.resume();
-}
-      audio.play().catch(() => {
-        setIsPlaying(false);
-      });
-
-      return;
-    }
-
-    if (tracks.length > 0) {
-      playTrack(0);
-    }
+    return;
   }
+
+  const audio = audioRef.current;
+  if (!audio) return;
+
+  if (isPlaying) {
+    audio.pause();
+    return;
+  }
+
+  if (
+  currentTrackId &&
+  playbackTracks.some((track) => track.id === currentTrackId)
+) {
+    if (audioContextRef.current?.state === "suspended") {
+      audioContextRef.current.resume();
+    }
+
+    audio.play().catch(() => setIsPlaying(false));
+    return;
+  }
+
+  if (playbackTracks.length > 0) {
+    playTrack(0);
+  }
+}
 
   /* ---------------------------------------
      STOP
   --------------------------------------- */
 
   function stopPlayback() {
-    const audio = audioRef.current;
+  const audio = audioRef.current;
 
-    if (audio) {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.removeAttribute("src");
-      audio.load();
-    }
-
-    setIsPlaying(false);
-    setCurrentTrackId(null);
-    setProgress(0);
-    setDuration(0);
-    setPlaybackQueue([]);
-    setRepeatSourceIds([]);
-    setPlaybackHistory([]);
+  if (audio) {
+    audio.pause();
+    audio.currentTime = 0;
+    audio.removeAttribute("src");
+    audio.load();
   }
+
+  if (youtubePlayerRef.current) {
+    youtubePlayerRef.current.stopVideo();
+    youtubePlayerRef.current.destroy();
+    youtubePlayerRef.current = null;
+    youtubeReadyRef.current = false;
+  }
+
+  setIsPlaying(false);
+  setCurrentTrackId(null);
+  setProgress(0);
+  setDuration(0);
+  setPlaybackQueue([]);
+  setRepeatSourceIds([]);
+  setPlaybackHistory([]);
+}
 
   /* ---------------------------------------
      SHUFFLE
@@ -1591,7 +1906,7 @@ function previousTrack() {
   --------------------------------------- */
 
   function addToPlaybackQueue(trackId: string) {
-    if (!tracks.some((track) => track.id === trackId)) {
+    if (!playbackTracks.some((track) => track.id === trackId)) {
       return;
     }
 
@@ -1773,12 +2088,23 @@ function shufflePlaylist(playlistId: string) {
   --------------------------------------- */
 
   function seekTrack(value: number) {
-    setProgress(value);
+  setProgress(value);
+  setCurrentTime(value);
 
-    if (audioRef.current) {
-      audioRef.current.currentTime = value;
+  if (currentTrackId?.startsWith("youtube:")) {
+    const player = youtubePlayerRef.current;
+
+    if (player && youtubeReadyRef.current) {
+      player.seekTo(value, true);
     }
+
+    return;
   }
+
+  if (audioRef.current) {
+    audioRef.current.currentTime = value;
+  }
+}
 
   /* ---------------------------------------
      PLAYLIST COVER
@@ -1967,7 +2293,7 @@ function cancelDeletePlaylist() {
 
   function playPlaylist(playlist: Playlist) {
     const validIds = playlist.trackIds.filter((id) =>
-      tracks.some((track) => track.id === id)
+      playbackTracks.some((track) => track.id === id)
     );
 
     if (validIds.length === 0) {
@@ -1975,9 +2301,9 @@ function cancelDeletePlaylist() {
       return;
     }
 
-    const firstIndex = tracks.findIndex(
-      (track) => track.id === validIds[0]
-    );
+    const firstIndex = playbackTracks.findIndex(
+  (track) => track.id === validIds[0]
+);
 
     const remaining = validIds.slice(1);
 
@@ -2190,20 +2516,31 @@ function cancelDeletePlaylist() {
 
 <section className="now-playing-card">
  <div className="now-playing-visuals">
-  <div className={`now-playing-cover zxc-cat-wrap ${isPlaying ? "cat-playing" : "cat-paused"}`}>
-    <div className="zxc-cat" role="img" aria-label="ZXC Cat" />
-  </div>
-
-  <div className="now-playing-art">
-    {activeTrack?.coverImage ? (
-      <img
-        src={activeTrack.coverImage}
-        alt={`Обложка: ${activeTrack.title}`}
+  {activeTrack?.id.startsWith("youtube:") ? (
+    <div className="youtube-visible-player">
+      <div
+        ref={youtubeContainerRef}
+        id="youtube-player-container"
       />
-    ) : (
-      <span>?</span>
-    )}
-  </div>
+    </div>
+  ) : (
+    <>
+      <div className={`now-playing-cover zxc-cat-wrap ${isPlaying ? "cat-playing" : "cat-paused"}`}>
+        <div className="zxc-cat" role="img" aria-label="ZXC Cat" />
+      </div>
+
+      <div className="now-playing-art">
+        {activeTrack?.coverImage ? (
+          <img
+            src={activeTrack.coverImage}
+            alt={`Обложка: ${activeTrack.title}`}
+          />
+        ) : (
+          <span>?</span>
+        )}
+      </div>
+    </>
+  )}
 </div>
 
           <div className="now-playing-details">
@@ -2469,6 +2806,65 @@ function cancelDeletePlaylist() {
   value={searchQuery}
   onChange={(event) => setSearchQuery(event.target.value)}
 />
+
+
+<div className="youtube-search">
+  <button
+    type="button"
+    className="primary-button"
+    onClick={searchYouTubeTracks}
+    disabled={youtubeLoading}
+  >
+    {youtubeLoading ? "Ищем..." : "▶ Найти на YouTube"}
+  </button>
+</div>
+
+{youtubeError && (
+  <p className="empty-message">{youtubeError}</p>
+)}
+
+{youtubeResults.length > 0 && (
+  <div className="track-grid">
+    {youtubeResults.map((track) => (
+      <article className="track-card" key={track.id}>
+        <div
+          className="track-cover"
+          style={
+            track.coverImage
+              ? {
+                  backgroundImage: `url(${track.coverImage})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : undefined
+          }
+        >
+          {!track.coverImage && <span>▶</span>}
+        </div>
+
+        <div className="track-info">
+          <strong>{track.title}</strong>
+          <span>{track.artist}</span>
+          <span>
+            {track.duration === null
+              ? "Длительность неизвестна"
+              : `${Math.floor(track.duration / 60)}:${String(
+                  track.duration % 60
+                ).padStart(2, "0")}`}
+          </span>
+        </div>
+        <button
+  type="button"
+  className="primary-button"
+  onClick={() => addYouTubeTrackToQueue(track)}
+>
+  ＋ В очередь
+</button>
+      </article>
+    ))}
+  </div>
+)}
+
 
 <select
   className="music-sort"
@@ -2814,7 +3210,7 @@ function cancelDeletePlaylist() {
               {playlists.map((playlist) => {
                 const playlistTracks = playlist.trackIds
                   .map((id) =>
-                    tracks.find((track) => track.id === id)
+                    playbackTracks.find((track) => track.id === id)
                   )
                   .filter(
                     (track): track is LocalTrack =>
@@ -2909,8 +3305,8 @@ function cancelDeletePlaylist() {
                     ) : (
                       <div className="playlist-tracks">
                         {playlistTracks.map((track, index) => {
-                          const trackIndex = tracks.findIndex(
-                            (item) => item.id === track.id
+                          const trackIndex = playbackTracks.findIndex(
+                          (item) => item.id === track.id
                           );
 
                           return (
@@ -3078,9 +3474,9 @@ function cancelDeletePlaylist() {
           ) : (
             <div className="playlist-tracks">
               {playbackQueue.map((id, index) => {
-                const track = tracks.find(
-                  (item) => item.id === id
-                );
+                const track = playbackTracks.find(
+  (item) => item.id === id
+);
 
                 if (!track) return null;
 
@@ -3100,9 +3496,9 @@ function cancelDeletePlaylist() {
                         const nextQueue =
                           playbackQueue.slice(index + 1);
 
-                        const trackIndex = tracks.findIndex(
-                          (item) => item.id === id
-                        );
+                        const trackIndex = playbackTracks.findIndex(
+  (item) => item.id === id
+);
 
                         setPlaybackQueue(nextQueue);
                         startTrack(trackIndex);
@@ -3179,9 +3575,9 @@ function cancelDeletePlaylist() {
               </p>
             ) : (
               favoriteTracks.map((track) => {
-                const index = tracks.findIndex(
-                  (item) => item.id === track.id
-                );
+                const index = playbackTracks.findIndex(
+  (item) => item.id === track.id
+);
 
                 return (
                   <article
@@ -3919,7 +4315,7 @@ function cancelDeletePlaylist() {
         </div>
       </footer>
 
-      {/* AUDIO ELEMENT */}
+{/* AUDIO ELEMENT */}
 
       <audio
         ref={audioRef}

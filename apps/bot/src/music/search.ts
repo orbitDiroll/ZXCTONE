@@ -23,19 +23,17 @@ export async function searchExternalSources(
     }),
   ]);
 
-  const youtubeResults: MusicSearchResult[] = youtubeTracks.map(
-    (track) => ({
-      source: "youtube",
-      sourceId: track.videoId,
-      title: track.title,
-      artist: track.channel,
-      url: track.url,
-      previewUrl: null,
-      duration: null,
-      cover: track.thumbnail || null,
-      playable: false,
-    })
-  );
+  const youtubeResults: MusicSearchResult[] = youtubeTracks.map(track => ({
+  source: "youtube",
+  sourceId: track.videoId,
+  title: track.title,
+  artist: track.channel,
+  url: track.url,
+  previewUrl: null,
+  duration: track.duration,
+  cover: track.thumbnail || null,
+  playable: track.embeddable,
+}));
 
   const results: MusicSearchResult[] = [];
   const maxLength = Math.max(

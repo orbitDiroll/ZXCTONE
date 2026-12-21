@@ -4,6 +4,7 @@ import multer from "multer";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { searchYouTube } from "./music/youtube.js";
 
 const app = express();
 
@@ -142,6 +143,50 @@ async function authenticateDiscord(
     return null;
   }
 }
+
+// Поиск видео на YouTube для Discord Activity
+app.get("/api/youtube/search", async (req, res) => {
+  const discordUserId = await authenticateDiscord(req, res);
+  if (!discordUserId) return;
+
+  const query =
+    typeof req.query.q === "string"
+      ? req.query.q.trim()
+      : "";
+
+  if (!query) {
+    res.status(400).json({ error: "Введите название трека" });
+    return;
+  }
+
+  if (query.length > 100) {
+    res.status(400).json({ error: "Слишком длинный запрос" });
+    return;
+  }
+
+  try {
+    const tracks = await searchYouTube(query);
+
+    res.json({
+      tracks: tracks.map((track) => ({
+        id: `youtube:${track.videoId}`,
+        source: "youtube",
+        videoId: track.videoId,
+        title: track.title,
+        artist: track.channel,
+        coverImage: track.thumbnail || null,
+        duration: track.duration,
+        url: track.url,
+        embeddable: track.embeddable,
+      })),
+    });
+  } catch (error) {
+    console.error("[YOUTUBE SEARCH ERROR]", error);
+    res.status(502).json({
+      error: "Не удалось выполнить поиск YouTube",
+    });
+  }
+});
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
