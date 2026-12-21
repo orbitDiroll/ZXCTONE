@@ -1254,7 +1254,7 @@ await interaction.message.edit(panel);
   const guildId = interaction.guildId;
 
   if (interaction.commandName === "ping") {
-    await interaction.reply("🎵 Melody Music на связи!");
+    await interaction.reply("🎵 ZXCTONE на связи!");
     return;
   }
 
@@ -1503,6 +1503,9 @@ await interaction.editReply({
         ? "⏸️ Музыка поставлена на паузу."
         : "Сейчас музыку нельзя поставить на паузу."
     );
+    if (success) {
+  void updateNowPlayingMessage(interaction.guildId);
+}
       deleteReplyLater(interaction);
     return;
   }
@@ -1517,6 +1520,9 @@ await interaction.editReply({
         ? "▶️ Воспроизведение продолжено."
         : "Сейчас нечего продолжать."
     );
+    if (success) {
+  void updateNowPlayingMessage(interaction.guildId);
+}
       deleteReplyLater(interaction);
     return;
   }
@@ -1550,6 +1556,9 @@ await interaction.editReply({
         ? `🔊 Громкость установлена на ${value}%.`
         : "Сначала запусти музыку командой /play."
     );
+    if (success) {
+  void updateNowPlayingMessage(interaction.guildId);
+}
       deleteReplyLater(interaction);
     return;
   }
