@@ -124,6 +124,35 @@ export function moveInQueue(
   return true;
 }
 
+export function shuffleQueue(guildId: string): boolean {
+  const queue = queues.get(guildId);
+  const currentIndex = currentIndexes.get(guildId) ?? -1;
+
+  if (!queue) {
+    return false;
+  }
+
+  const start = currentIndex + 1;
+  const pendingTracks = queue.slice(start);
+
+  if (pendingTracks.length < 2) {
+    return false;
+  }
+
+  for (let i = pendingTracks.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+
+    [pendingTracks[i], pendingTracks[j]] = [
+      pendingTracks[j],
+      pendingTracks[i],
+    ];
+  }
+
+  queue.splice(start, pendingTracks.length, ...pendingTracks);
+
+  return true;
+}
+
 export function clearQueue(guildId: string): void {
   queues.delete(guildId);
   currentIndexes.delete(guildId);

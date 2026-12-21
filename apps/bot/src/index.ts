@@ -38,6 +38,7 @@ import {
   moveInQueue,
   removeFromQueue,
   restartQueue,
+  shuffleQueue,
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
 import { searchExternalSources } from "./music/search.js";
@@ -623,9 +624,17 @@ new ButtonBuilder()
             : ButtonStyle.Success
         )
     );
+      const shuffleRow = new ActionRowBuilder<ButtonBuilder>()
+    .addComponents(
+      new ButtonBuilder()
+        .setCustomId("music_shuffle")
+        .setEmoji("🔀")
+        .setLabel("Перемешать очередь")
+        .setStyle(ButtonStyle.Primary)
+    );
   return {
     embeds: [embed],
-    components: [row, volumeRow, repeatRow],
+    components: [row, volumeRow, repeatRow, shuffleRow],
   };
 }
 
@@ -1011,6 +1020,19 @@ switch (interaction.customId) {
 
         break;
       }
+
+      case "music_shuffle": {
+  const shuffled = shuffleQueue(guildId);
+
+  if (!shuffled) {
+    await interaction.followUp({
+      content: "Для перемешивания нужно минимум два трека в очереди.",
+      ephemeral: true,
+    });
+  }
+
+  break;
+}
 
       case "music_volume_down": {
         const state = audioStates.get(guildId);
