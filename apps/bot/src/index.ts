@@ -875,6 +875,8 @@ async function connectToVoiceChannelInternal(
   const sessionVersion = voiceSessionVersions.get(guildId) ?? 0;
 
   const member = await guild.members.fetch(userId);
+  console.log("[VOICE] Пользователь найден:", member.user.tag);
+console.log("[VOICE] Канал пользователя:", member.voice.channelId);
 
   if ((voiceSessionVersions.get(guildId) ?? 0) !== sessionVersion) {
     throw new Error("Подключение отменено: музыкальная сессия завершена.");
@@ -903,42 +905,33 @@ async function connectToVoiceChannelInternal(
   selfDeaf: true,
   debug: true,
 });
+console.log("[VOICE] Соединение создано:", {
+  guildId,
+  channelId: voiceChannel.id,
+});
 
     connection.on("stateChange", (oldState, newState) => {
-  console.log(
-    "Состояние подключения:",
-    oldState.status,
-    "->",
-    newState.status
-  );
-
-  console.log("Новое состояние Discord Voice:", newState);
-});
-
-connection.on("error", (error) => {
-  console.error("Ошибка Discord Voice Connection:", error);
-});
-
-connection.on("debug", (message) => {
-  console.log("[VOICE DEBUG]", message);
-});
-
-connection.on("stateChange", (oldState, newState) => {
   console.log("[VOICE STATE]", {
     from: oldState.status,
     to: newState.status,
-    reason: newState.status === VoiceConnectionStatus.Disconnected
-      ? newState.reason
-      : undefined,
+    reason:
+      newState.status === VoiceConnectionStatus.Disconnected
+        ? newState.reason
+        : undefined,
   });
 });
 
 connection.on("error", (error) => {
   console.error("[VOICE ERROR]", error);
 });
+
+connection.on("debug", (message) => {
+  console.log("[VOICE DEBUG]", message);
+});
   }
 
   try {
+    console.log("[VOICE] Ожидаю состояние Ready...");
     await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
   } catch {
     connection.destroy();
