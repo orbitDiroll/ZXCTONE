@@ -37,6 +37,7 @@ import {
   getPreviousTrack,
   moveInQueue,
   removeFromQueue,
+  restartQueue,
 } from "./music/queue.js";
 import { searchYouTube } from "./music/youtube.js";
 import { searchExternalSources } from "./music/search.js";
@@ -222,6 +223,14 @@ function getAudioState(guildId: string): GuildAudioState {
     pendingQueueTracks.set(guildId, repeatTrack);
   } else {
     state!.currentTrack = null;
+
+    if (!wasManualSkip && state!.repeat === "all") {
+      const firstTrack = restartQueue(guildId);
+
+      if (firstTrack) {
+        pendingQueueTracks.set(guildId, firstTrack);
+      }
+    }
   }
 
   void startNextTrack(guildId);
@@ -596,10 +605,27 @@ new ButtonBuilder()
         .setLabel("+10%")
         .setStyle(ButtonStyle.Secondary)
     );
+  const repeatLabels = {
+    off: "Повтор: выкл.",
+    one: "Повтор: трек",
+    all: "Повтор: очередь",
+  };
 
+  const repeatRow = new ActionRowBuilder<ButtonBuilder>()
+    .addComponents(
+      new ButtonBuilder()
+        .setCustomId("music_repeat")
+        .setEmoji("🔁")
+        .setLabel(repeatLabels[state.repeat])
+        .setStyle(
+          state.repeat === "off"
+            ? ButtonStyle.Secondary
+            : ButtonStyle.Success
+        )
+    );
   return {
     embeds: [embed],
-    components: [row, volumeRow],
+    components: [row, volumeRow, repeatRow],
   };
 }
 
@@ -970,6 +996,21 @@ switch (interaction.customId) {
       case "music_skip":
         skipPlayback(guildId);
         break;
+
+              case "music_repeat": {
+        const state = audioStates.get(guildId);
+
+        if (state) {
+          state.repeat =
+            state.repeat === "off"
+              ? "one"
+              : state.repeat === "one"
+                ? "all"
+                : "off";
+        }
+
+        break;
+      }
 
       case "music_volume_down": {
         const state = audioStates.get(guildId);

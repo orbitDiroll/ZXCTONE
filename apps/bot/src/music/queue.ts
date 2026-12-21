@@ -128,3 +128,15 @@ export function clearQueue(guildId: string): void {
   queues.delete(guildId);
   currentIndexes.delete(guildId);
 }
+
+export function restartQueue(guildId: string): Track | undefined {
+  const queue = queues.get(guildId);
+
+  if (!queue || queue.length === 0) {
+    return undefined;
+  }
+
+  currentIndexes.set(guildId, -1);
+
+  return getNextTrack(guildId);
+}
