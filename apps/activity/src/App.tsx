@@ -1482,6 +1482,9 @@ if (audio) {
     const isYouTube = "videoId" in track;
 
         if (isYouTube) {
+          console.log("[YOUTUBE] Начинаем создание iframe");
+console.log("[YOUTUBE] Track:", track);
+console.log("[YOUTUBE] Container:", youtubeContainerRef.current);
       audio?.pause();
 
       if (cancelled || !youtubeContainerRef.current) return;
@@ -1513,6 +1516,7 @@ if (!videoId) {
       iframe.style.border = "0";
 
       youtubeContainerRef.current.replaceChildren(iframe);
+      console.log("[YOUTUBE] iframe создан:", iframe.src);
 
       setIsPlaying(false);
       setDuration(track.duration ?? 0);
