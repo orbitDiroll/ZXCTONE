@@ -267,11 +267,17 @@ function App() {
           throw new Error("Discord не вернул токен");
         }
         setDiscordAccessToken(data.access_token);
-        await discordSdk!.commands.authenticate({
-          access_token: data.access_token,
-        });
+        const authResult = await discordSdk!.commands.authenticate({
+  access_token: data.access_token,
+});
 
-        console.info("Discord SDK: авторизация успешна");
+setDiscordUser(authResult.user);
+
+console.info("Discord SDK: авторизация успешна", {
+  username: authResult.user.username,
+  global_name: authResult.user.global_name,
+  id: authResult.user.id,
+});
       } catch (error) {
         console.error("Discord SDK: ошибка авторизации", error);
       }
@@ -308,8 +314,18 @@ const [trackArtistDraft, setTrackArtistDraft] =
   React.useState("");
   const [discordAccessToken, setDiscordAccessToken] =
   React.useState<string | null>(null);
+  const [discordUser, setDiscordUser] = React.useState<{
+  id: string;
+  username: string;
+  global_name?: string | null;
+  avatar?: string | null;
+} | null>(null);
 
 const API_URL = "https://zxctone.onrender.com";
+const discordDisplayName =
+  discordUser?.global_name ||
+  discordUser?.username ||
+  "ZxcTone";
 
 
 async function apiRequest(
@@ -473,6 +489,13 @@ const [youtubeError, setYoutubeError] =
   "added" | "title" | "artist"
 >("added");
   const [activePage, setActivePage] = React.useState("home");
+  const [theme, setTheme] = React.useState(() => {
+  return localStorage.getItem("zxctone-theme") || "black-white";
+});
+
+React.useEffect(() => {
+  localStorage.setItem("zxctone-theme", theme);
+}, [theme]);
   const [lyricsByTrack, setLyricsByTrack] =
   React.useState<Record<string, string>>(
     () => readSavedLyrics()
@@ -524,6 +547,14 @@ const [draggedPlaylistTrack, setDraggedPlaylistTrack] =
 }, []);
 
   const [isShuffle, setIsShuffle] = React.useState(false);
+
+const [equalizerEnabled, setEqualizerEnabled] = React.useState(() => {
+  return localStorage.getItem("zxctone-equalizer") !== "false";
+});
+
+React.useEffect(() => {
+  localStorage.setItem("zxctone-equalizer", String(equalizerEnabled));
+}, [equalizerEnabled]);
 
   const [equalizerBars, setEqualizerBars] = React.useState<number[]>(
     Array(24).fill(3)
@@ -719,16 +750,16 @@ React.useEffect(() => {
     animationId = window.requestAnimationFrame(animate);
   };
 
-  if (isPlaying) {
-    animationId = window.requestAnimationFrame(animate);
-  } else {
-    setEqualizerBars(Array(24).fill(3));
-  }
+  if (isPlaying && equalizerEnabled) {
+  animationId = window.requestAnimationFrame(animate);
+} else {
+  setEqualizerBars(Array(24).fill(3));
+}
 
   return () => {
     window.cancelAnimationFrame(animationId);
   };
-}, [isPlaying]);
+}, [isPlaying, equalizerEnabled]);
 
 /* ---------------------------------------
      DERIVED DATA
@@ -2249,7 +2280,7 @@ function cancelDeletePlaylist() {
 
   return (
     <div
-  className="app player-background"
+  className={`app player-background theme-${theme}`}
   style={{
     ["--bass-level" as any]: bassLevel,
   }}
@@ -2328,12 +2359,21 @@ function cancelDeletePlaylist() {
 </nav>
 
        <div className="sidebar-bottom">
-  <div className="profile-avatar">Z</div>
+  <div className="profile-avatar">
+  {discordUser?.avatar ? (
+    <img
+      src={`https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png?size=128`}
+      alt="Discord avatar"
+    />
+  ) : (
+    discordDisplayName.charAt(0).toUpperCase()
+  )}
+</div>
 
   <div className="profile-info">
-    <strong>ZxcTone</strong>
-    <small>Music space</small>
-  </div>
+  <strong>{discordDisplayName}</strong>
+  <small>Discord profile</small>
+</div>
 
   <button
   type="button"
@@ -2373,7 +2413,16 @@ function cancelDeletePlaylist() {
               {tracks.length} TRACKS
             </span>
 
-            <span className="top-avatar">Z</span>
+            <span className="top-avatar">
+  {discordUser?.avatar ? (
+    <img
+      src={`https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png?size=128`}
+      alt="Discord avatar"
+    />
+  ) : (
+    discordDisplayName.charAt(0).toUpperCase()
+  )}
+</span>
           </div>
         </header>
 {activePage === "home" && (
@@ -2707,8 +2756,47 @@ function cancelDeletePlaylist() {
     </div>
 
     <div className="settings-content">
-      <p>Здесь скоро появятся настройки ZXCTONE.</p>
+  <h3>Внешний вид</h3>
+  <p>Выбери цветовую тему приложения.</p>
+
+  <div className="theme-options">
+    <button
+      className={theme === "black-white" ? "selected" : ""}
+      onClick={() => setTheme("black-white")}
+    >
+      Чёрно-белая
+    </button>
+
+    <button
+      className={theme === "black-red" ? "selected" : ""}
+      onClick={() => setTheme("black-red")}
+    >
+      Чёрно-красная
+    </button>
+
+    <button
+      className={theme === "white-red" ? "selected" : ""}
+      onClick={() => setTheme("white-red")}
+    >
+      Бело-красная
+    </button>
     </div>
+
+  <div className="player-settings">
+    <h3>Настройки плеера</h3>
+
+    <label className="setting-row">
+      <span>Анимация эквалайзера</span>
+      <input
+        type="checkbox"
+        checked={equalizerEnabled}
+        onChange={(event) =>
+          setEqualizerEnabled(event.target.checked)
+        }
+      />
+    </label>
+  </div>
+</div>
   </section>
 )}
 

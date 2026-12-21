@@ -60,7 +60,7 @@ button:disabled {
   z-index: 10;
   width: 235px;
   padding: 30px 21px;
-  background: #0e0f10;
+  background: var(--panel);
   border-right: 1px solid var(--border);
   overflow: hidden;
   display: flex;
@@ -1741,6 +1741,13 @@ nav {
   font-weight: 800;
 }
 
+.top-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .add-files-label {
   cursor: pointer;
 }
@@ -2260,6 +2267,13 @@ nav {
 .profile-avatar {
   border-color: #57447f;
   background: #29213b;
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 /* Нижняя подпись */
@@ -4080,4 +4094,163 @@ box-sizing: border-box;
 
 .youtube-results-section .track-grid {
   margin-top: 0;
+}
+/* THEME SETTINGS */
+
+.app.theme-black-white {
+  --bg: #0b0c0d;
+  --panel: #121315;
+  --panel-light: #191b1e;
+  --border: #282a2d;
+  --muted: #85888d;
+  --accent: #eeeeee;
+  --accent-soft: #bcbec2;
+}
+
+.app.theme-black-red {
+  --bg: #0b0909;
+  --panel: #151010;
+  --panel-light: #211515;
+  --border: #382020;
+  --muted: #a18b8b;
+  --accent: #ff3838;
+  --accent-soft: #ff8585;
+}
+
+.app.theme-white-red {
+  --bg: #f3f3f3;
+  --panel: #ffffff;
+  --panel-light: #e9e9e9;
+  --border: #d6d6d6;
+  --muted: #777777;
+  --accent: #e32636;
+  --accent-soft: #ff777f;
+
+  color: #171717;
+}
+
+.theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.theme-options button {
+  padding: 12px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+  transition: .2s ease;
+}
+
+.theme-options button:hover,
+.theme-options button.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* WHITE-RED THEME OVERRIDES */
+
+.theme-white-red .sidebar {
+  background: var(--panel);
+}
+
+.theme-white-red .logo {
+  color: #171717;
+}
+
+.theme-white-red .logo-icon {
+  color: #e32636;
+  background: #eeeeee;
+  border-color: #dddddd;
+}
+
+.theme-white-red .nav-item {
+  color: #555555;
+}
+
+.theme-white-red .nav-item.active,
+.theme-white-red .nav-item:hover {
+  color: #e32636;
+  background: #f0e5e5;
+}
+
+.theme-white-red .section h2,
+.theme-white-red .section h3 {
+  color: #171717;
+}
+
+.theme-white-red .section p {
+  color: #555555;
+}
+
+/* LIGHT THEME — PLAYER AND MUSIC CARDS */
+
+.theme-white-red .section-heading h2 {
+  color: #171717;
+}
+
+.theme-white-red .track-card {
+  background: linear-gradient(145deg, #ffffff, #eeeeee);
+  border-color: #dddddd;
+}
+
+.theme-white-red .track-card:hover {
+  background: #f5eaea;
+  border-color: #e32636;
+}
+
+.theme-white-red .now-playing-card {
+  background: linear-gradient(135deg, #ffffff, #f3e7e7);
+  border-color: #e5bfc2;
+  box-shadow: 0 12px 35px #00000012;
+}
+
+.theme-white-red .now-playing-details h2 {
+  color: #171717;
+}
+
+.theme-white-red .now-playing-details p {
+  color: #666666;
+}
+
+.theme-white-red .now-playing-details .section-kicker,
+.theme-white-red .now-playing-status {
+  color: #e32636;
+}
+
+.theme-white-red .now-playing-cover {
+  background: linear-gradient(135deg, #ff777f, #c91e30);
+}
+
+.theme-white-red .progress {
+  color: #555555;
+}
+
+.theme-white-red .text-button {
+  color: #555555;
+}
+
+.theme-white-red .text-button:hover {
+  color: #e32636;
+}
+
+.player-settings {
+  margin-top: 32px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  max-width: 420px;
+  padding: 16px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: inherit;
 }
