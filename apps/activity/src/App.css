@@ -4242,3 +4242,16 @@ box-shadow:
   object-fit: cover;
   border-radius: inherit;
 }
+/* Контрастная кнопка Play в чёрно-белой теме */
+.app.theme-black-white .track-cover .cover-play {
+  background: #ffffff;
+  color: #111111;
+  border: 2px solid #111111;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+.app.theme-black-white .track-cover .cover-play:hover {
+  background: #111111;
+  color: #ffffff;
+  border-color: #ffffff;
+}
