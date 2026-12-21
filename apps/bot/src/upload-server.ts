@@ -193,7 +193,7 @@ app.get("/health", (_req, res) => {
 });
 
 // Получить обложку YouTube через сервер
-app.get("/api/youtube/thumbnail/:videoId", async (req, res) => {
+app.get("/youtube/thumbnail/:videoId", async (req, res) => {
   const videoId = req.params.videoId;
 
   if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
