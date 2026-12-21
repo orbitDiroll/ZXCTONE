@@ -13,48 +13,6 @@ declare global {
   }
 }
 
-let youtubeApiPromise: Promise<void> | null = null;
-
-function loadYouTubeApi(): Promise<void> {
-  if (window.YT?.Player) {
-    return Promise.resolve();
-  }
-
-  if (youtubeApiPromise) {
-    return youtubeApiPromise;
-  }
-
-  youtubeApiPromise = new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      youtubeApiPromise = null;
-      reject(new Error("Не удалось загрузить YouTube API"));
-    }, 15000);
-
-    window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeout);
-      resolve();
-    };
-
-    const existingScript = document.querySelector(
-      'script[src="https://www.youtube.com/iframe_api"]'
-    );
-
-    if (!existingScript) {
-      const script = document.createElement("script");
-      script.src = "https://www.youtube.com/iframe_api";
-      script.async = true;
-      script.onerror = () => {
-        window.clearTimeout(timeout);
-        youtubeApiPromise = null;
-        reject(new Error("Ошибка загрузки YouTube API"));
-      };
-      document.head.appendChild(script);
-    }
-  });
-
-  return youtubeApiPromise;
-}
-
 /* =========================================
    TYPES
 ========================================= */
@@ -1519,93 +1477,41 @@ function saveLyrics() {
 
     const isYouTube = "videoId" in track;
 
-    if (isYouTube) {
+        if (isYouTube) {
       audio?.pause();
 
-      try {
-        await loadYouTubeApi();
+      if (cancelled || !youtubeContainerRef.current) return;
 
-        if (cancelled || !youtubeContainerRef.current) return;
+      const videoId = track.videoId;
 
-        const videoId = track.videoId;
-
-        if (youtubePlayerRef.current) {
-          youtubePlayerRef.current.destroy();
-          youtubePlayerRef.current = null;
-        }
-
-        youtubeReadyRef.current = false;
-
-        const playerElement = document.createElement("div");
-        youtubeContainerRef.current.replaceChildren(playerElement);
-
-        youtubePlayerRef.current = new window.YT!.Player(
-          playerElement,
-          {
-            width: "356",
-            height: "200",
-            videoId,
-            playerVars: {
-              autoplay: 1,
-              controls: 0,
-              playsinline: 1,
-              origin: window.location.origin,
-            },
-            events: {
-              onReady: (event: any) => {
-                if (cancelled) return;
-
-                youtubeReadyRef.current = true;
-                event.target.setVolume(volume * 100);
-                event.target.playVideo();
-                setIsPlaying(true);
-                setDuration(event.target.getDuration() || 0);
-              },
-              onStateChange: (event: any) => {
-                if (cancelled) return;
-                console.log("[YOUTUBE STATE]", event.data);
-
-                if (event.data === 1) {
-                  setIsPlaying(true);
-                }
-
-                if (event.data === 2) {
-                  setIsPlaying(false);
-                }
-
-                if (event.data === 0) {
-                  if (repeatMode === "one") {
-                    event.target.seekTo(0, true);
-                    event.target.playVideo();
-                  } else {
-                    nextTrack();
-                  }
-                }
-              },
-              onError: (event: any) => {
-  const errors: Record<number, string> = {
-    2: "Неверный ID видео или параметр",
-    5: "Ошибка HTML5-плеера",
-    100: "Видео удалено или недоступно",
-    101: "Автор запретил встраивание видео",
-    150: "Автор запретил встраивание видео",
-    153: "Не передана необходимая информация об источнике запроса",
-  };
-
-  console.error("Ошибка YouTube Player:", {
-    code: event.data,
-    message: errors[event.data] ?? "Неизвестная ошибка",
-  });
-
+if (!videoId) {
+  console.error("У YouTube-трека отсутствует videoId");
   setIsPlaying(false);
-},
-            },
-          }
-        );
-      } catch (error) {
-        console.error("Не удалось запустить YouTube:", error);
-        setIsPlaying(false);
+  return;
+}
+
+      if (youtubePlayerRef.current) {
+        youtubePlayerRef.current.destroy();
+        youtubePlayerRef.current = null;
       }
+
+      youtubeReadyRef.current = false;
+
+      const iframe = document.createElement("iframe");
+      iframe.width = "356";
+      iframe.height = "200";
+      iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&controls=1&playsinline=1`;
+      iframe.title = track.title;
+      iframe.allow = "autoplay; encrypted-media; picture-in-picture";
+      iframe.allowFullscreen = true;
+      iframe.style.width = "100%";
+      iframe.style.height = "100%";
+      iframe.style.border = "0";
+
+      youtubeContainerRef.current.replaceChildren(iframe);
+
+      setIsPlaying(false);
+      setDuration(track.duration ?? 0);
 
       return;
     }
