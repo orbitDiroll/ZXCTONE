@@ -94,6 +94,7 @@ type GuildAudioState = {
   volume: number;
   repeat: "off" | "all" | "one";
   starting: boolean;
+  switchingTrack: boolean;
   manualSkip: boolean;
   textChannelId: string | null;
   currentTrack: MusicTrack | null;
@@ -102,26 +103,38 @@ type GuildAudioState = {
 
 const audioStates = new Map<string, GuildAudioState>();
 const pendingQueueTracks = new Map<string, MusicTrack>();
-// Защита от одновременных команд управления на одном сервере.
+// Объединяем одновременные запросы подключения к одному серверу.
+const voiceConnectionPromises = new Map<
+  string,
+  Promise<GuildAudioState>
+>();
+// Версия голосовой сессии для защиты от устаревших подключений.
+const voiceSessionVersions = new Map<string, number>();
+
+// Защита от одновременных конфликтующих команд на одном сервере.
 const activeControls = new Set<string>();
 
 async function runControl(
   guildId: string,
+  controlKey: string,
   action: () => void | Promise<void>
 ): Promise<boolean> {
-  if (activeControls.has(guildId)) {
+  const lockKey = `${guildId}:${controlKey}`;
+
+  if (activeControls.has(lockKey)) {
     return false;
   }
 
-  activeControls.add(guildId);
+  activeControls.add(lockKey);
 
   try {
     await action();
     return true;
   } finally {
-    activeControls.delete(guildId);
+    activeControls.delete(lockKey);
   }
 }
+
 const nowPlayingMessages = new Map<
   string,
   import("discord.js").Message
@@ -221,6 +234,7 @@ function getAudioState(guildId: string): GuildAudioState {
   volume: 0.5,
   repeat: "off",
   starting: false,
+  switchingTrack: false,
   manualSkip: false,
   textChannelId: null,
   currentTrack: null,
@@ -228,6 +242,7 @@ function getAudioState(guildId: string): GuildAudioState {
 };
 
     player.on(AudioPlayerStatus.Idle, () => {
+        state!.switchingTrack = false;
   console.log(`Трек закончился на сервере ${guildId}`);
 
   const wasManualSkip = state!.manualSkip;
@@ -430,6 +445,7 @@ ffmpeg.stderr?.on("data", (data) => {
   ffmpeg.stdin.end(audioBuffer);
 }
       state.player.play(resource);
+            state.switchingTrack = false;
 state.starting = false;
 
       console.log(`Началось воспроизведение: ${track.title}`);
@@ -525,10 +541,17 @@ async function cleanupVoiceSession(
   guildId: string,
   reason: string
 ): Promise<void> {
-  const state = audioStates.get(guildId);
-const connection = getVoiceConnection(guildId);
+  // Делаем все ранее начатые подключения устаревшими.
+  const nextVersion = (voiceSessionVersions.get(guildId) ?? 0) + 1;
+  voiceSessionVersions.set(guildId, nextVersion);
 
-  // Сначала удаляем состояние, чтобы очередь не запустилась снова
+  // Удаляем ожидающее подключение из общей карты.
+  voiceConnectionPromises.delete(guildId);
+
+  const state = audioStates.get(guildId);
+  const connection = getVoiceConnection(guildId);
+
+  // Сначала удаляем состояние, чтобы очередь не запустилась снова.
   audioStates.delete(guildId);
   pendingQueueTracks.delete(guildId);
 
@@ -595,15 +618,29 @@ function resumePlayback(guildId: string) {
   return audioStates.get(guildId)?.player.unpause() ?? false;
 }
 
-function skipPlayback(guildId: string) {
+function skipPlayback(guildId: string): boolean {
   const state = audioStates.get(guildId);
 
-  if (!state || state.player.state.status === AudioPlayerStatus.Idle) {
+  if (
+    !state ||
+    state.switchingTrack ||
+    state.starting ||
+    state.player.state.status === AudioPlayerStatus.Idle
+  ) {
     return false;
   }
 
+  state.switchingTrack = true;
   state.manualSkip = true;
-return state.player.stop(true);
+
+  const stopped = state.player.stop(true);
+
+  if (!stopped) {
+    state.switchingTrack = false;
+    state.manualSkip = false;
+  }
+
+  return stopped;
 }
 
 function previousPlayback(guildId: string): boolean {
@@ -611,6 +648,7 @@ function previousPlayback(guildId: string): boolean {
 
   if (
     !state ||
+    state.switchingTrack ||
     state.starting ||
     !state.currentTrack ||
     state.player.state.status === AudioPlayerStatus.Idle
@@ -624,9 +662,22 @@ function previousPlayback(guildId: string): boolean {
     return false;
   }
 
+  state.switchingTrack = true;
   pendingQueueTracks.set(guildId, previousTrack);
-state.manualSkip = true;
-  return state.player.stop(true);
+  state.manualSkip = true;
+
+  const stopped = state.player.stop(true);
+
+  if (!stopped) {
+    state.switchingTrack = false;
+    state.manualSkip = false;
+    pendingQueueTracks.delete(guildId);
+
+    // Возвращаем указатель истории на прежний трек.
+    getNextTrack(guildId);
+  }
+
+  return stopped;
 }
 
 function setPlaybackVolume(guildId: string, volume: number) {
@@ -792,8 +843,42 @@ async function connectToVoiceChannel(
   guild: Guild,
   guildId: string,
   userId: string
-) {
+): Promise<GuildAudioState> {
+  const existingPromise = voiceConnectionPromises.get(guildId);
+
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const connectionPromise = connectToVoiceChannelInternal(
+    guild,
+    guildId,
+    userId
+  );
+
+  voiceConnectionPromises.set(guildId, connectionPromise);
+
+  try {
+    return await connectionPromise;
+  } finally {
+    if (voiceConnectionPromises.get(guildId) === connectionPromise) {
+      voiceConnectionPromises.delete(guildId);
+    }
+  }
+}
+
+async function connectToVoiceChannelInternal(
+  guild: Guild,
+  guildId: string,
+  userId: string
+): Promise<GuildAudioState> {
+  const sessionVersion = voiceSessionVersions.get(guildId) ?? 0;
+
   const member = await guild.members.fetch(userId);
+
+  if ((voiceSessionVersions.get(guildId) ?? 0) !== sessionVersion) {
+    throw new Error("Подключение отменено: музыкальная сессия завершена.");
+  }
   const voiceChannel = member.voice.channel;
 
   if (!voiceChannel) {
@@ -832,9 +917,25 @@ async function connectToVoiceChannel(
     await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
   } catch {
     connection.destroy();
+
+    if ((voiceSessionVersions.get(guildId) ?? 0) !== sessionVersion) {
+      throw new Error("Подключение отменено: музыкальная сессия завершена.");
+    }
+
     throw new Error(
       "Discord не смог подключить бота к голосовому каналу за 20 секунд."
     );
+  }
+
+  if (
+    (voiceSessionVersions.get(guildId) ?? 0) !== sessionVersion ||
+    getVoiceConnection(guildId) !== connection
+  ) {
+    if (getVoiceConnection(guildId) === connection) {
+      connection.destroy();
+    }
+
+    throw new Error("Подключение отменено: музыкальная сессия завершена.");
   }
 
   const state = getAudioState(guildId);
@@ -1201,7 +1302,14 @@ return;
   return;
 }
 
-const controlExecuted = await runControl(guildId, async () => {
+const controlKey =
+  interaction.customId === "music_previous" ||
+  interaction.customId === "music_skip" ||
+  interaction.customId === "music_disconnect"
+    ? "track"
+    : interaction.customId;
+
+const controlExecuted = await runControl(guildId, controlKey, async () => {
   switch (interaction.customId) {
     case "music_previous":
       previousPlayback(guildId);
@@ -1320,33 +1428,50 @@ await interaction.message.edit(panel);
     trackSessionReply(guildId, interaction);
   }
 
- if (interaction.commandName === "join") {
-  if (!interaction.guild || !interaction.guildId) return;
+   if (interaction.commandName === "join") {
+    if (!interaction.guild || !interaction.guildId) return;
 
-  await interaction.deferReply();
+    await interaction.deferReply();
 
-  try {
-    await connectToVoiceChannel(
-      interaction.guild,
-      interaction.guildId,
-      interaction.user.id
-    );
+    let joined = false;
+
+try {
+  joined = await runControl(
+    interaction.guildId,
+    "voice",
+    async () => {
+      await connectToVoiceChannel(
+        interaction.guild!,
+        interaction.guildId!,
+        interaction.user.id
+      );
+    }
+  );
+} catch (error) {
+  await interaction.editReply(
+    error instanceof Error
+      ? error.message
+      : "Не удалось подключиться к голосовому каналу."
+  );
+  return;
+}
+
+    if (!joined) {
+      await interaction.editReply(
+        "⏳ Подключение уже выполняется. Подожди немного."
+      );
+      return;
+    }
+
     trackSessionReply(interaction.guildId, interaction);
+
     await interaction.editReply(
       "Бот подключился к голосовому каналу!"
     );
-    deleteReplyLater(interaction);
-  } catch (error) {
-    await interaction.editReply(
-      error instanceof Error
-        ? error.message
-        : "Не удалось подключиться."
-    );
-    deleteReplyLater(interaction);
-  }
 
-  return;
-}
+    deleteReplyLater(interaction);
+    return;
+  }
 
   
 if (interaction.commandName === "play") {
@@ -1583,6 +1708,13 @@ await interaction.editReply({
   if (interaction.commandName === "skip") {
     if (!interaction.guildId) return;
 
+    const state = audioStates.get(interaction.guildId);
+
+    if (state?.switchingTrack || state?.starting) {
+      await interaction.reply("⏳ Уже переключаю трек. Подожди немного.");
+      return;
+    }
+
     const success = skipPlayback(interaction.guildId);
 
     await interaction.reply(
@@ -1590,7 +1722,8 @@ await interaction.editReply({
         ? "⏭️ Переключаю на следующий трек."
         : "Сейчас нечего пропускать."
     );
-      deleteReplyLater(interaction);
+
+    deleteReplyLater(interaction);
     return;
   }
 
