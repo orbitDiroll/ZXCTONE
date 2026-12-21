@@ -32,6 +32,7 @@ import {
 
 import {
   addToQueue,
+  clearQueue,
   getQueue,
   getNextTrack,
   getPreviousTrack,
@@ -445,6 +446,57 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
   }
 }
 
+async function cleanupVoiceSession(
+  guildId: string,
+  reason: string
+): Promise<void> {
+  const state = audioStates.get(guildId);
+  const connection = getVoiceConnection(guildId);
+  const message = nowPlayingMessages.get(guildId);
+
+  // Сначала удаляем состояние, чтобы очередь не запустилась снова
+  audioStates.delete(guildId);
+  pendingQueueTracks.delete(guildId);
+
+  clearQueue(guildId);
+
+  if (state) {
+    try {
+      if (state.ffmpeg && !state.ffmpeg.killed) {
+        state.ffmpeg.kill("SIGKILL");
+      }
+    } catch (error) {
+      console.error("Ошибка остановки FFmpeg:", error);
+    }
+
+    try {
+      state.player.stop(true);
+    } catch (error) {
+      console.error("Ошибка остановки плеера:", error);
+    }
+  }
+
+  if (connection) {
+    try {
+      connection.destroy();
+    } catch (error) {
+      console.error("Ошибка отключения бота:", error);
+    }
+  }
+
+  if (message) {
+    try {
+      await message.delete();
+    } catch {
+      // Сообщение могло быть уже удалено
+    }
+  }
+
+  nowPlayingMessages.delete(guildId);
+
+  console.log(`Музыкальная сессия завершена: ${reason}`);
+}
+
 function pausePlayback(guildId: string) {
   return audioStates.get(guildId)?.player.pause() ?? false;
 }
@@ -632,9 +684,17 @@ new ButtonBuilder()
         .setLabel("Перемешать очередь")
         .setStyle(ButtonStyle.Primary)
     );
+    const disconnectRow = new ActionRowBuilder<ButtonBuilder>()
+  .addComponents(
+    new ButtonBuilder()
+      .setCustomId("music_disconnect")
+      .setEmoji("🔌")
+      .setLabel("Отключить бота")
+      .setStyle(ButtonStyle.Danger)
+  );
   return {
     embeds: [embed],
-    components: [row, volumeRow, repeatRow, shuffleRow],
+    components: [row, volumeRow, repeatRow, shuffleRow, disconnectRow],
   };
 }
 
@@ -700,6 +760,47 @@ function deleteReplyLater(
     void interaction.deleteReply().catch(() => {});
   }, 10_000);
 }
+
+client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+  const guildId = oldState.guild.id;
+  const connection = getVoiceConnection(guildId);
+
+  if (!connection) return;
+
+  // Проверяем, не отключился ли сам бот
+  if (newState.id === client.user?.id) {
+    if (newState.channelId !== connection.joinConfig.channelId) {
+      await cleanupVoiceSession(guildId, "Бот отключился от голосового канала.");
+    }
+    return;
+  }
+
+  const botChannelId = connection.joinConfig.channelId;
+
+  // Проверяем, ушёл ли человек именно из канала бота
+  if (
+    !botChannelId ||
+    oldState.channelId !== botChannelId ||
+    newState.channelId === botChannelId
+  ) {
+    return;
+  }
+
+  const channel = oldState.guild.channels.cache.get(botChannelId);
+
+  if (!channel || !channel.isVoiceBased()) return;
+
+  const hasHumans = channel.members.some(
+    (member) => !member.user.bot
+  );
+
+  if (!hasHumans) {
+    await cleanupVoiceSession(
+      guildId,
+      "В голосовом канале не осталось пользователей."
+    );
+  }
+});
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`🎵 ${readyClient.user.tag} успешно запущен!`);
@@ -998,6 +1099,13 @@ switch (interaction.customId) {
         pausePlayback(guildId);
         break;
 
+      case "music_disconnect":
+  await cleanupVoiceSession(
+    guildId,
+    `Отключено пользователем ${interaction.user.tag}.`
+  );
+  return;
+      
       case "music_resume":
         resumePlayback(guildId);
         break;
