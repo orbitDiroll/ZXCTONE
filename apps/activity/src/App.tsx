@@ -764,6 +764,16 @@ const activeTrack = playbackTracks.find(
   (track) => track.id === currentTrackId
 );
 
+console.log("[YOUTUBE DEBUG]", {
+  currentTrackId,
+  activeTrack,
+  playbackTracks: playbackTracks.map((track) => ({
+    id: track.id,
+    title: track.title,
+    videoId: "videoId" in track ? track.videoId : undefined,
+  })),
+});
+
 const currentLyrics = lyricsByTrack[activeTrack?.id ?? ""] || "";
 
 const syncedLines = parseSyncedLyrics(currentLyrics);
