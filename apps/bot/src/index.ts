@@ -191,15 +191,6 @@ function deduplicateTracks(
       unique.set(key, track);
       continue;
     }
-
-    // При совпадении предпочитаем iTunes с доступным превью.
-    if (
-      track.source === "itunes" &&
-      track.playable &&
-      (!existing.playable || existing.source !== "itunes")
-    ) {
-      unique.set(key, track);
-    }
   }
 
   return [...unique.values()];
@@ -335,24 +326,6 @@ if (track.source === "library") {
     track.requesterId,
     track.libraryTrackId
   );
-} else if (track.source === "itunes" && track.previewUrl) {
-  console.log(`Скачиваю iTunes-превью: ${track.title}`);
-
-  const response = await fetch(track.previewUrl, {
-    signal: AbortSignal.timeout(20000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`iTunes вернул ошибку HTTP ${response.status}`);
-  }
-
-  audioBuffer = Buffer.from(await response.arrayBuffer());
-
-  if (audioBuffer.length === 0) {
-    throw new Error("iTunes вернул пустое аудио.");
-  }
-
-  console.log(`iTunes-превью загружено: ${audioBuffer.length} байт`);
 } else {
   throw new Error(
     "Для этого источника пока не настроено воспроизведение."
@@ -1132,7 +1105,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     const sourceNames = {
       youtube: "YouTube",
-      itunes: "iTunes",
       soundcloud: "SoundCloud",
       library: "Библиотека",
     };
@@ -1228,11 +1200,7 @@ if (match) {
   return;
 }
 await interaction.message.delete().catch(() => {});
-if (
-  track.source !== "itunes" ||
-  !track.playable ||
-  !track.previewUrl
-) {
+if (track.source !== "library") {
   await interaction.reply({
     content:
       `Выбран трек: ${track.title}\n` +
@@ -1299,7 +1267,7 @@ trackSessionReply(guildId, interaction);
     `Название: ${track.title}\n` +
     `Исполнитель: ${track.artist ?? "Неизвестен"}\n` +
     `Позиция: ${position}\n\n` +
-    "Это короткое аудиопревью iTunes, а не полная версия песни.",
+    "Источник предоставляет информацию о треке, но воспроизведение недоступно.",
 });
 } catch (error) {
   await interaction.editReply({
@@ -1626,7 +1594,6 @@ if (results.length === 0) {
 
 const sourceNames = {
   youtube: "YouTube",
-  itunes: "iTunes",
   soundcloud: "SoundCloud",
   library: "Библиотека",
 };

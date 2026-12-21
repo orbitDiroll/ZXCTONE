@@ -1,8 +1,7 @@
 export type TrackSource =
   | "library"
   | "youtube"
-  | "soundcloud"
-  | "itunes";
+  | "soundcloud";
 
 export type MusicTrack = {
   id: string;

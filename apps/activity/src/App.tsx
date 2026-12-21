@@ -1241,7 +1241,7 @@ console.log("Начинаем поиск обложки:", {
     );
 
     const candidate = searchResult.results?.[0];
-    console.log("Результат поиска iTunes:", searchResult);
+    console.log("Результат поиска YouTube:", searchResult);
 
     if (!candidate?.imageUrl) return;
 
