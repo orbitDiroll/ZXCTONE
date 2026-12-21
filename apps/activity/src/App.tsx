@@ -1438,24 +1438,15 @@ function saveLyrics() {
   --------------------------------------- */
 
   function playTrack(index: number) {
-    const track = playbackTracks[index];
+  const track = playbackTracks[index];
 
-    if (!track) return;
+  if (!track) return;
 
-    const ids = playbackTracks.map((item) => item.id);
+  setRepeatSourceIds([track.id]);
+  setPlaybackQueue([]);
 
-    const remaining = ids.filter(
-      (id) => id !== track.id
-    );
-
-    setRepeatSourceIds(ids);
-
-    setPlaybackQueue(
-      isShuffle ? shuffleArray(remaining) : remaining
-    );
-
-    startTrack(index);
-  }
+  startTrack(index);
+}
 
   /* ---------------------------------------
      LOAD TRACK INTO AUDIO
