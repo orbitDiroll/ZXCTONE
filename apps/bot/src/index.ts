@@ -904,13 +904,23 @@ async function connectToVoiceChannelInternal(
     });
 
     connection.on("stateChange", (oldState, newState) => {
-      console.log(
-        "Состояние подключения:",
-        oldState.status,
-        "->",
-        newState.status
-      );
-    });
+  console.log(
+    "Состояние подключения:",
+    oldState.status,
+    "->",
+    newState.status
+  );
+
+  console.log("Новое состояние Discord Voice:", newState);
+});
+
+connection.on("error", (error) => {
+  console.error("Ошибка Discord Voice Connection:", error);
+});
+
+connection.on("debug", (message) => {
+  console.log("Discord Voice Debug:", message);
+});
   }
 
   try {
