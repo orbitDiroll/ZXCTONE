@@ -324,6 +324,14 @@ if (track.source === "library") {
   );
 }
 
+// Проверяем, что музыкальная сессия всё ещё активна.
+if (
+  audioStates.get(guildId) !== state ||
+  getVoiceConnection(guildId) !== connection
+) {
+  state.starting = false;
+  return;
+}
 
 const ffmpeg = spawn(
   ffmpegExecutable,
