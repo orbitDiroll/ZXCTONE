@@ -609,7 +609,6 @@ const [editingPlaylistId, setEditingPlaylistId] =
   --------------------------------------- */
 
   const audioRef = React.useRef<HTMLAudioElement>(null);
-  const youtubeContainerRef = React.useRef<HTMLDivElement>(null);
 const youtubePlayerRef = React.useRef<any>(null);
 const youtubeReadyRef = React.useRef(false);
 const repeatModeRef = React.useRef(repeatMode);
@@ -1481,21 +1480,8 @@ if (audio) {
 
     const isYouTube = "videoId" in track;
 
-        if (isYouTube) {
-          console.log("[YOUTUBE] Начинаем создание iframe");
-console.log("[YOUTUBE] Track:", track);
-console.log("[YOUTUBE] Container:", youtubeContainerRef.current);
+            if (isYouTube) {
       audio?.pause();
-
-      if (cancelled || !youtubeContainerRef.current) return;
-
-      const videoId = track.videoId;
-
-if (!videoId) {
-  console.error("У YouTube-трека отсутствует videoId");
-  setIsPlaying(false);
-  return;
-}
 
       if (youtubePlayerRef.current) {
         youtubePlayerRef.current.destroy();
@@ -1503,21 +1489,6 @@ if (!videoId) {
       }
 
       youtubeReadyRef.current = false;
-
-      const iframe = document.createElement("iframe");
-      iframe.width = "356";
-      iframe.height = "200";
-      iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&controls=1&playsinline=1`;
-      iframe.title = track.title;
-      iframe.allow = "autoplay; encrypted-media; picture-in-picture";
-      iframe.allowFullscreen = true;
-      iframe.style.width = "100%";
-      iframe.style.height = "100%";
-      iframe.style.border = "0";
-
-      youtubeContainerRef.current.replaceChildren(iframe);
-      console.log("[YOUTUBE] iframe создан:", iframe.src);
-
       setIsPlaying(false);
       setDuration(track.duration ?? 0);
 
@@ -2461,13 +2432,23 @@ function cancelDeletePlaylist() {
 <section className="now-playing-card">
  <div className="now-playing-visuals">
   {activeTrack?.id.startsWith("youtube:") ? (
-    <div className="youtube-visible-player">
-      <div
-        ref={youtubeContainerRef}
-        id="youtube-player-container"
-      />
-    </div>
-  ) : (
+  <div className="youtube-visible-player">
+    <iframe
+      key={activeTrack.id}
+      width="356"
+      height="200"
+      src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeTrack.id.replace("youtube:", ""))}?autoplay=1&controls=1&playsinline=1`}
+      title={activeTrack.title}
+      allow="autoplay; encrypted-media; picture-in-picture"
+      allowFullScreen
+      style={{
+        width: "100%",
+        height: "100%",
+        border: "0",
+      }}
+    />
+  </div>
+) : (
     <>
       <div className={`now-playing-cover zxc-cat-wrap ${isPlaying ? "cat-playing" : "cat-paused"}`}>
         <div className="zxc-cat" role="img" aria-label="ZXC Cat" />
