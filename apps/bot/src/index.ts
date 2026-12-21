@@ -438,6 +438,17 @@ ffmpeg.stderr?.on("data", (data) => {
   console.log(
     `FFmpeg завершился: code=${code}, signal=${signal}`
   );
+
+  // Если FFmpeg завершился с ошибкой во время текущего трека.
+  if (code !== 0 && state.ffmpeg === ffmpeg) {
+    console.error(
+      `Ошибка обработки трека "${track.title}". Пропускаю его.`
+    );
+
+    state.ffmpeg = null;
+    state.manualSkip = true;
+    state.player.stop(true);
+  }
 });
 
       connection.subscribe(state.player);
@@ -873,7 +884,7 @@ async function connectToVoiceChannelInternal(
   userId: string
 ): Promise<GuildAudioState> {
   const sessionVersion = voiceSessionVersions.get(guildId) ?? 0;
-
+console.log("[VOICE] Запрашиваю участника:", userId);
   const member = await guild.members.fetch(userId);
   console.log("[VOICE] Пользователь найден:", member.user.tag);
 console.log("[VOICE] Канал пользователя:", member.voice.channelId);
