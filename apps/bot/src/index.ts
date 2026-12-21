@@ -423,6 +423,7 @@ state.starting = false;
   }
 }
 
+
 async function updateNowPlayingMessage(guildId: string): Promise<void> {
   const state = audioStates.get(guildId);
 
@@ -437,7 +438,14 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
         await existingMessage.edit(panel);
         return;
       } catch {
+        // Старая карточка больше недоступна.
         nowPlayingMessages.delete(guildId);
+
+        try {
+          await existingMessage.delete();
+        } catch {
+          // Сообщение уже удалено или недоступно.
+        }
       }
     }
 
@@ -448,12 +456,17 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
     }
 
     const message = await channel.send(panel);
-nowPlayingMessages.set(guildId, message);
-trackSessionMessage(guildId, message);
+
+    nowPlayingMessages.set(guildId, message);
+    trackSessionMessage(guildId, message);
   } catch (error) {
-    console.error("Не удалось обновить сообщение «Сейчас играет»:", error);
+    console.error(
+      "Не удалось обновить сообщение «Сейчас играет»:",
+      error
+    );
   }
 }
+
 
 function trackSessionMessage(
   guildId: string,
