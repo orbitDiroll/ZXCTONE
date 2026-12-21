@@ -4110,6 +4110,25 @@ box-shadow:
   --control-border: #c7c7c7;
 }
 
+.app.theme-black-purple {
+  --bg: #0d0915;
+  --panel: #171020;
+  --panel-light: #241832;
+  --border: #38264d;
+
+  --text: #f3eaff;
+  --text-secondary: #b6a2cc;
+  --muted: #927da8;
+
+  --accent: #a855f7;
+  --accent-soft: #c084fc;
+
+  --sidebar-active: #2b1b40;
+  --sidebar-hover: #241832;
+  --control-bg: #21152f;
+  --control-border: #49315f;
+}
+
 .theme-options {
   display: flex;
   flex-wrap: wrap;

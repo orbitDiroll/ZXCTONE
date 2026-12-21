@@ -2782,6 +2782,13 @@ function cancelDeletePlaylist() {
     >
       Бело-красная
     </button>
+
+        <button
+      className={theme === "black-purple" ? "selected" : ""}
+      onClick={() => setTheme("black-purple")}
+    >
+      Чёрно-фиолетовая
+    </button>
     </div>
 
   <div className="player-settings">
