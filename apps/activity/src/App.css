@@ -3277,6 +3277,11 @@ box-sizing: border-box;
     max-width: 100%;
     margin: 16px 0 22px;
   }
+    .music-search {
+    width: 100%;
+    max-width: 100%;
+    margin: 16px 0;
+  }
 }
 
 /* =========================================
@@ -4021,4 +4026,16 @@ box-sizing: border-box;
   .youtube-visible-player {
     width: 100%;
   }
+}
+.youtube-search {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0 0 20px;
+}
+
+.youtube-search .primary-button {
+  margin-top: 0;
+  max-width: 100%;
+  white-space: normal;
 }
