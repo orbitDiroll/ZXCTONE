@@ -102,6 +102,26 @@ type GuildAudioState = {
 
 const audioStates = new Map<string, GuildAudioState>();
 const pendingQueueTracks = new Map<string, MusicTrack>();
+// Защита от одновременных команд управления на одном сервере.
+const activeControls = new Set<string>();
+
+async function runControl(
+  guildId: string,
+  action: () => void | Promise<void>
+): Promise<boolean> {
+  if (activeControls.has(guildId)) {
+    return false;
+  }
+
+  activeControls.add(guildId);
+
+  try {
+    await action();
+    return true;
+  } finally {
+    activeControls.delete(guildId);
+  }
+}
 const nowPlayingMessages = new Map<
   string,
   import("discord.js").Message
@@ -1181,78 +1201,90 @@ return;
   return;
 }
 
-switch (interaction.customId) {
-            case "music_previous":
-        previousPlayback(guildId);
-        break;
-      case "music_pause":
-        pausePlayback(guildId);
-        break;
+const controlExecuted = await runControl(guildId, async () => {
+  switch (interaction.customId) {
+    case "music_previous":
+      previousPlayback(guildId);
+      break;
 
-      case "music_disconnect":
-  await cleanupVoiceSession(
-    guildId,
-    `Отключено пользователем ${interaction.user.tag}.`
-  );
-  return;
-      
-      case "music_resume":
-        resumePlayback(guildId);
-        break;
+    case "music_pause":
+      pausePlayback(guildId);
+      break;
 
-      case "music_skip":
-        skipPlayback(guildId);
-        break;
+    case "music_disconnect":
+      await cleanupVoiceSession(
+        guildId,
+        `Отключено пользователем ${interaction.user.tag}.`
+      );
+      break;
 
-              case "music_repeat": {
-        const state = audioStates.get(guildId);
+    case "music_resume":
+      resumePlayback(guildId);
+      break;
 
-        if (state) {
-          state.repeat =
-            state.repeat === "off"
-              ? "one"
-              : state.repeat === "one"
-                ? "all"
-                : "off";
-        }
+    case "music_skip":
+      skipPlayback(guildId);
+      break;
 
-        break;
+    case "music_repeat": {
+      const state = audioStates.get(guildId);
+
+      if (state) {
+        state.repeat =
+          state.repeat === "off"
+            ? "one"
+            : state.repeat === "one"
+              ? "all"
+              : "off";
       }
-
-      case "music_shuffle": {
-  const shuffled = shuffleQueue(guildId);
-
-  if (!shuffled) {
-    const reply = await interaction.followUp({
-  content: "Для перемешивания нужно минимум два трека в очереди.",
-  ephemeral: true,
-});
-
-const messages = sessionMessages.get(guildId) ?? [];
-messages.push(reply);
-sessionMessages.set(guildId, messages);
-  }
-
-  break;
-}
-
-      case "music_volume_down": {
-        const state = audioStates.get(guildId);
-        if (state) {
-          setPlaybackVolume(guildId, state.volume - 0.1);
-        }
-        break;
-      }
-
-      case "music_volume_up": {
-        const state = audioStates.get(guildId);
-        if (state) {
-          setPlaybackVolume(guildId, state.volume + 0.1);
-        }
-        break;
-      }
+      break;
     }
 
+    case "music_shuffle": {
+      const shuffled = shuffleQueue(guildId);
+
+      if (!shuffled) {
+        const reply = await interaction.followUp({
+          content: "Для перемешивания нужно минимум два трека в очереди.",
+          ephemeral: true,
+        });
+
+        const messages = sessionMessages.get(guildId) ?? [];
+        messages.push(reply);
+        sessionMessages.set(guildId, messages);
+      }
+      break;
+    }
+
+    case "music_volume_down": {
+      const state = audioStates.get(guildId);
+      if (state) {
+        setPlaybackVolume(guildId, state.volume - 0.1);
+      }
+      break;
+    }
+
+    case "music_volume_up": {
+      const state = audioStates.get(guildId);
+      if (state) {
+        setPlaybackVolume(guildId, state.volume + 0.1);
+      }
+      break;
+    }
+  }
+});
+
+if (!controlExecuted) {
+  await interaction.followUp({
+    content: "⏳ Подожди, выполняется другая команда управления.",
+    ephemeral: true,
+  });
+  return;
+}
+
+if (interaction.customId === "music_disconnect") {
+  return;
+}
     const state = audioStates.get(guildId);
 
     if (state) {
