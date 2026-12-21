@@ -1390,6 +1390,12 @@ function saveLyrics() {
   const track = playbackTracks[index];
 
   if (!track) return;
+  const audio = audioRef.current;
+
+if (audio) {
+  audio.pause();
+  audio.currentTime = 0;
+}
 
   if (audioContextRef.current?.state === "suspended") {
   audioContextRef.current.resume().catch((error) => {
@@ -1734,15 +1740,34 @@ function previousTrack() {
   }
 
   if (
-  currentTrackId &&
-  playbackTracks.some((track) => track.id === currentTrackId)
-) {
+    currentTrackId &&
+    playbackTracks.some((track) => track.id === currentTrackId)
+  ) {
     if (audioContextRef.current?.state === "suspended") {
       audioContextRef.current.resume();
     }
 
     audio.play().catch(() => setIsPlaying(false));
     return;
+  }
+
+  // Если есть очередь — запускаем её первый трек
+  if (playbackQueue.length > 0) {
+    const validIds = playbackQueue.filter((id) =>
+      playbackTracks.some((track) => track.id === id)
+    );
+
+    const firstId = validIds[0];
+    const firstIndex = playbackTracks.findIndex(
+      (track) => track.id === firstId
+    );
+
+    if (firstIndex !== -1) {
+      setRepeatSourceIds(validIds);
+      setPlaybackQueue(validIds.slice(1));
+      startTrack(firstIndex);
+      return;
+    }
   }
 
   if (playbackTracks.length > 0) {
