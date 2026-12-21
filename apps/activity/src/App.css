@@ -4039,3 +4039,45 @@ box-sizing: border-box;
   max-width: 100%;
   white-space: normal;
 }
+
+.youtube-search-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.youtube-search-input .music-search {
+  flex: 1;
+  min-width: 180px;
+  margin: 10px 0;
+}
+
+.youtube-search-input .primary-button {
+  margin-top: 0;
+}
+
+.youtube-results-section {
+  margin: 20px 0 28px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(15, 18, 30, 0.7);
+}
+
+.youtube-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.youtube-results-heading .text-button {
+  flex-shrink: 0;
+}
+
+.youtube-results-section .track-grid {
+  margin-top: 0;
+}

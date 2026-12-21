@@ -395,13 +395,12 @@ async function apiRequest(
 }
 
 async function searchYouTubeTracks() {
-  const query = searchQuery.trim();
+  const query = youtubeQuery.trim();
 
   if (!query) {
-    setYoutubeResults([]);
-    setYoutubeError("Введи название трека");
-    return;
-  }
+  setYoutubeError("");
+  return;
+}
 
   try {
     setYoutubeLoading(true);
@@ -412,10 +411,7 @@ async function searchYouTubeTracks() {
     ) as { tracks: YouTubeSearchResult[] };
 
     setYoutubeResults(result.tracks ?? []);
-
-    if (!result.tracks?.length) {
-      setYoutubeError("Ничего не найдено");
-    }
+    setIsYoutubeResultsVisible(true);
   } catch (error) {
     console.error("YouTube search error:", error);
     setYoutubeError("Не удалось выполнить поиск YouTube");
@@ -495,6 +491,9 @@ async function uploadTrackCover(
 
 
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [youtubeQuery, setYoutubeQuery] = React.useState("");
+const [isYoutubeSearchOpen, setIsYoutubeSearchOpen] = React.useState(false);
+const [isYoutubeResultsVisible, setIsYoutubeResultsVisible] = React.useState(true);
   const [youtubeResults, setYoutubeResults] =
   React.useState<YouTubeSearchResult[]>([]);
   const [youtubeQueueTracks, setYoutubeQueueTracks] =
@@ -2797,6 +2796,7 @@ function cancelDeletePlaylist() {
 
           </div>
 
+
 <input
   type="text"
   className="music-search"
@@ -2805,63 +2805,116 @@ function cancelDeletePlaylist() {
   onChange={(event) => setSearchQuery(event.target.value)}
 />
 
-
 <div className="youtube-search">
-  <button
-    type="button"
-    className="primary-button"
-    onClick={searchYouTubeTracks}
-    disabled={youtubeLoading}
-  >
-    {youtubeLoading ? "Ищем..." : "▶ Найти на YouTube"}
-  </button>
+  {!isYoutubeSearchOpen ? (
+    <button
+      type="button"
+      className="primary-button"
+      onClick={() => setIsYoutubeSearchOpen(true)}
+    >
+      ▶ Найти на YouTube
+    </button>
+  ) : (
+    <div className="youtube-search-input">
+      <input
+        type="text"
+        className="music-search"
+        placeholder="Название трека или исполнитель..."
+        value={youtubeQuery}
+        onChange={(event) => setYoutubeQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            void searchYouTubeTracks();
+          }
+        }}
+      />
+
+      <button
+        type="button"
+        className="primary-button"
+        onClick={() => void searchYouTubeTracks()}
+        disabled={youtubeLoading}
+      >
+        {youtubeLoading ? "Ищем..." : "Найти"}
+      </button>
+
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => {
+          setIsYoutubeSearchOpen(false);
+          setYoutubeQuery("");
+          setYoutubeResults([]);
+          setYoutubeError("");
+          setIsYoutubeResultsVisible(false);
+        }}
+      >
+        ✕
+      </button>
+    </div>
+  )}
 </div>
 
 {youtubeError && (
   <p className="empty-message">{youtubeError}</p>
 )}
 
-{youtubeResults.length > 0 && (
-  <div className="track-grid">
-    {youtubeResults.map((track) => (
-      <article className="track-card" key={track.id}>
-        <div
-          className="track-cover"
-          style={
-            track.coverImage
-              ? {
-                  backgroundImage: `url(${track.coverImage})`,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                }
-              : undefined
-          }
-        >
-          {!track.coverImage && <span>▶</span>}
-        </div>
+{youtubeResults.length > 0 && isYoutubeResultsVisible && (
+  <div className="youtube-results-section">
+    <div className="youtube-results-heading">
+      <strong>Результаты YouTube</strong>
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => setIsYoutubeResultsVisible(false)}
+      >
+        ✕ Скрыть
+      </button>
+    </div>
 
-        <div className="track-info">
-          <strong>{track.title}</strong>
-          <span>{track.artist}</span>
-          <span>
-            {track.duration === null
-              ? "Длительность неизвестна"
-              : `${Math.floor(track.duration / 60)}:${String(
-                  track.duration % 60
-                ).padStart(2, "0")}`}
-          </span>
-        </div>
-        <button
-  type="button"
-  className="primary-button"
-  onClick={() => addYouTubeTrackToQueue(track)}
->
-  ＋ В очередь
-</button>
-      </article>
-    ))}
+    <div className="track-grid">
+      {youtubeResults.map((track) => (
+        <article className="track-card" key={track.id}>
+          <div
+            className="track-cover"
+            style={
+              track.coverImage
+                ? {
+                    backgroundImage: `url(${track.coverImage})`,
+                    backgroundSize: "cover",
+                    backgroundPosition: "center",
+                  }
+                : undefined
+            }
+          >
+            {!track.coverImage && <span>▶</span>}
+          </div>
+
+          <div className="track-info">
+            <strong>{track.title}</strong>
+            <span>{track.artist}</span>
+            <span>
+              {track.duration === null
+                ? "Длительность неизвестна"
+                : `${Math.floor(track.duration / 60)}:${String(
+                    track.duration % 60
+                  ).padStart(2, "0")}`}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => addYouTubeTrackToQueue(track)}
+          >
+            ＋ В очередь
+          </button>
+        </article>
+      ))}
+    </div>
   </div>
 )}
+
 
 
 <select
