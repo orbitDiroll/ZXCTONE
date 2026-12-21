@@ -351,9 +351,7 @@ const [trackArtistDraft, setTrackArtistDraft] =
   const [discordAccessToken, setDiscordAccessToken] =
   React.useState<string | null>(null);
 
-const API_URL = isDiscordActivity
-  ? ""
-  : import.meta.env.VITE_API_URL || "";
+const API_URL = "https://zxctone.onrender.com";
 
 
 async function apiRequest(
