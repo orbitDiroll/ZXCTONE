@@ -368,7 +368,14 @@ async function searchYouTubeTracks() {
       `/api/youtube/search?q=${encodeURIComponent(query)}`
     ) as { tracks: YouTubeSearchResult[] };
 
-    setYoutubeResults(result.tracks ?? []);
+    setYoutubeResults(
+  (result.tracks ?? []).map((track) => ({
+    ...track,
+    coverImage: track.videoId
+      ? `${API_URL}/api/youtube/thumbnail/${track.videoId}`
+      : null,
+  }))
+);
     setIsYoutubeResultsVisible(true);
   } catch (error) {
     console.error("YouTube search error:", error);

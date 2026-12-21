@@ -192,6 +192,36 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+// Получить обложку YouTube через сервер
+app.get("/api/youtube/thumbnail/:videoId", async (req, res) => {
+  const videoId = req.params.videoId;
+
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    res.status(400).send("Invalid YouTube video ID");
+    return;
+  }
+
+  try {
+    const response = await fetch(
+      `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+    );
+
+    if (!response.ok) {
+      res.status(404).send("Thumbnail not found");
+      return;
+    }
+
+    const image = Buffer.from(await response.arrayBuffer());
+
+    res.setHeader("Content-Type", "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.send(image);
+  } catch (error) {
+    console.error("YouTube thumbnail proxy error:", error);
+    res.status(502).send("Failed to load thumbnail");
+  }
+});
+
 // Найти обложку композиции через iTunes
 app.get("/api/covers/search", async (req, res) => {
   const discordUserId = await authenticateDiscord(req, res);
