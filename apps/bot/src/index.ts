@@ -106,6 +106,14 @@ const nowPlayingMessages = new Map<
   string,
   import("discord.js").Message
 >();
+const sessionMessages = new Map<
+  string,
+  import("discord.js").Message[]
+>();
+const sessionReplyDeletions = new Map<
+  string,
+  Array<() => Promise<unknown>>
+>();
 const searchResults = new Map<
   string,
   MusicSearchResult[]
@@ -440,10 +448,36 @@ async function updateNowPlayingMessage(guildId: string): Promise<void> {
     }
 
     const message = await channel.send(panel);
-    nowPlayingMessages.set(guildId, message);
+nowPlayingMessages.set(guildId, message);
+trackSessionMessage(guildId, message);
   } catch (error) {
     console.error("Не удалось обновить сообщение «Сейчас играет»:", error);
   }
+}
+
+function trackSessionMessage(
+  guildId: string,
+  message: import("discord.js").Message
+): void {
+  const messages = sessionMessages.get(guildId) ?? [];
+
+  if (messages.some((item) => item.id === message.id)) {
+    return;
+  }
+
+  messages.push(message);
+  sessionMessages.set(guildId, messages);
+}
+
+function trackSessionReply(
+  guildId: string,
+  interaction: { deleteReply: () => Promise<unknown> }
+): void {
+  const deletions = sessionReplyDeletions.get(guildId) ?? [];
+
+  deletions.push(() => interaction.deleteReply());
+
+  sessionReplyDeletions.set(guildId, deletions);
 }
 
 async function cleanupVoiceSession(
@@ -451,8 +485,7 @@ async function cleanupVoiceSession(
   reason: string
 ): Promise<void> {
   const state = audioStates.get(guildId);
-  const connection = getVoiceConnection(guildId);
-  const message = nowPlayingMessages.get(guildId);
+const connection = getVoiceConnection(guildId);
 
   // Сначала удаляем состояние, чтобы очередь не запустилась снова
   audioStates.delete(guildId);
@@ -484,15 +517,31 @@ async function cleanupVoiceSession(
     }
   }
 
-  if (message) {
-    try {
-      await message.delete();
-    } catch {
-      // Сообщение могло быть уже удалено
-    }
-  }
+  const messages = sessionMessages.get(guildId) ?? [];
 
-  nowPlayingMessages.delete(guildId);
+for (const message of messages) {
+  try {
+    await message.delete();
+  } catch {
+    // Сообщение могло быть уже удалено
+  }
+}
+
+sessionMessages.delete(guildId);
+
+const replyDeletions =
+  sessionReplyDeletions.get(guildId) ?? [];
+
+for (const deleteReply of replyDeletions) {
+  try {
+    await deleteReply();
+  } catch {
+    // Ответ уже удалён или срок действия токена истёк
+  }
+}
+
+sessionReplyDeletions.delete(guildId);
+nowPlayingMessages.delete(guildId);
 
   console.log(`Музыкальная сессия завершена: ${reason}`);
 }
@@ -765,40 +814,41 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   const guildId = oldState.guild.id;
   const connection = getVoiceConnection(guildId);
 
+  // Если бот отключился от голосового канала
+  if (
+    oldState.id === client.user?.id &&
+    oldState.channelId &&
+    !newState.channelId
+  ) {
+    await cleanupVoiceSession(guildId, "Бот отключился от канала");
+    return;
+  }
+
   if (!connection) return;
 
-  // Проверяем, не отключился ли сам бот
-  if (newState.id === client.user?.id) {
-    if (newState.channelId !== connection.joinConfig.channelId) {
-      await cleanupVoiceSession(guildId, "Бот отключился от голосового канала.");
-    }
-    return;
-  }
-
-  const botChannelId = connection.joinConfig.channelId;
-
-  // Проверяем, ушёл ли человек именно из канала бота
+  // Если бота переместили в другой канал
   if (
-    !botChannelId ||
-    oldState.channelId !== botChannelId ||
-    newState.channelId === botChannelId
+    oldState.id === client.user?.id &&
+    newState.channelId !== connection.joinConfig.channelId
   ) {
+    await cleanupVoiceSession(guildId, "Бот перемещён в другой канал");
     return;
   }
 
-  const channel = oldState.guild.channels.cache.get(botChannelId);
+  // Если из канала ушёл последний человек
+  if (
+    oldState.channelId &&
+    oldState.channelId === connection.joinConfig.channelId
+  ) {
+    const channel = newState.guild.channels.cache.get(oldState.channelId);
 
-  if (!channel || !channel.isVoiceBased()) return;
+    if (channel?.isVoiceBased()) {
+      const humans = channel.members.filter((member) => !member.user.bot);
 
-  const hasHumans = channel.members.some(
-    (member) => !member.user.bot
-  );
-
-  if (!hasHumans) {
-    await cleanupVoiceSession(
-      guildId,
-      "В голосовом канале не осталось пользователей."
-    );
+      if (humans.size === 0) {
+        await cleanupVoiceSession(guildId, "Все пользователи покинули канал");
+      }
+    }
   }
 });
 
@@ -817,6 +867,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
   interaction.customId === "music_add_track_modal"
 ) {
   await interaction.deferReply({ ephemeral: true });
+
+  const hadActiveSession =
+    !!interaction.guildId && audioStates.has(interaction.guildId);
+
+  if (hadActiveSession && interaction.guildId) {
+    trackSessionReply(interaction.guildId, interaction);
+  }
 
   const song = interaction.fields
     .getTextInputValue("track_query")
@@ -841,6 +898,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         interaction.guildId,
         interaction.user.id
       );
+
+      if (!hadActiveSession) {
+        trackSessionReply(interaction.guildId, interaction);
+      }
 
       state.textChannelId = interaction.channelId;
 
@@ -965,6 +1026,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 );
 
 if (match) {
+
   const [, userId, indexText] = match;
 
   if (interaction.user.id !== userId) {
@@ -1009,6 +1071,11 @@ if (
       "Для этого результата воспроизведение пока недоступно.",
     ephemeral: true,
   });
+
+  if (guildId && audioStates.has(guildId)) {
+    trackSessionReply(guildId, interaction);
+  }
+
   return;
 }
 
@@ -1019,11 +1086,13 @@ try {
     throw new Error("Не удалось определить сервер.");
   }
 
-  const state = await connectToVoiceChannel(
-    interaction.guild,
-    guildId,
-    interaction.user.id
-  );
+ const state = await connectToVoiceChannel(
+  interaction.guild,
+  guildId,
+  interaction.user.id
+);
+
+trackSessionReply(guildId, interaction);
 
   state.textChannelId = interaction.channelId;
 
@@ -1133,10 +1202,14 @@ switch (interaction.customId) {
   const shuffled = shuffleQueue(guildId);
 
   if (!shuffled) {
-    await interaction.followUp({
-      content: "Для перемешивания нужно минимум два трека в очереди.",
-      ephemeral: true,
-    });
+    const reply = await interaction.followUp({
+  content: "Для перемешивания нужно минимум два трека в очереди.",
+  ephemeral: true,
+});
+
+const messages = sessionMessages.get(guildId) ?? [];
+messages.push(reply);
+sessionMessages.set(guildId, messages);
   }
 
   break;
@@ -1178,9 +1251,20 @@ await interaction.message.edit(panel);
   }
   if (!interaction.isChatInputCommand()) return;
 
+  const guildId = interaction.guildId;
+
   if (interaction.commandName === "ping") {
     await interaction.reply("🎵 Melody Music на связи!");
     return;
+  }
+
+  if (
+    guildId &&
+    audioStates.has(guildId) &&
+    ["queue", "pause", "resume", "skip", "volume", "move"]
+      .includes(interaction.commandName)
+  ) {
+    trackSessionReply(guildId, interaction);
   }
 
  if (interaction.commandName === "join") {
@@ -1194,7 +1278,7 @@ await interaction.message.edit(panel);
       interaction.guildId,
       interaction.user.id
     );
-
+    trackSessionReply(interaction.guildId, interaction);
     await interaction.editReply(
       "Бот подключился к голосовому каналу!"
     );
@@ -1214,6 +1298,13 @@ await interaction.message.edit(panel);
   
 if (interaction.commandName === "play") {
   await interaction.deferReply();
+
+  const hadActiveSession =
+    !!interaction.guildId && audioStates.has(interaction.guildId);
+
+  if (hadActiveSession && interaction.guildId) {
+    trackSessionReply(interaction.guildId, interaction);
+  }
 
   const song = interaction.options.getString("название", true);
 
@@ -1246,6 +1337,10 @@ console.log(
         interaction.guildId,
         interaction.user.id
       );
+
+      if (!hadActiveSession) {
+        trackSessionReply(interaction.guildId, interaction);
+      }
 
       state.textChannelId = interaction.channelId;
 
