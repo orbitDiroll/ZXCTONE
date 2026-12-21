@@ -1563,6 +1563,7 @@ function saveLyrics() {
               },
               onStateChange: (event: any) => {
                 if (cancelled) return;
+                console.log("[YOUTUBE STATE]", event.data);
 
                 if (event.data === 1) {
                   setIsPlaying(true);
@@ -1582,9 +1583,22 @@ function saveLyrics() {
                 }
               },
               onError: (event: any) => {
-                console.error("Ошибка YouTube Player:", event.data);
-                setIsPlaying(false);
-              },
+  const errors: Record<number, string> = {
+    2: "Неверный ID видео или параметр",
+    5: "Ошибка HTML5-плеера",
+    100: "Видео удалено или недоступно",
+    101: "Автор запретил встраивание видео",
+    150: "Автор запретил встраивание видео",
+    153: "Не передана необходимая информация об источнике запроса",
+  };
+
+  console.error("Ошибка YouTube Player:", {
+    code: event.data,
+    message: errors[event.data] ?? "Неизвестная ошибка",
+  });
+
+  setIsPlaying(false);
+},
             },
           }
         );
