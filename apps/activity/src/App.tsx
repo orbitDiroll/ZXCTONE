@@ -372,8 +372,8 @@ async function searchYouTubeTracks() {
   (result.tracks ?? []).map((track) => ({
     ...track,
     coverImage: track.videoId
-      ? `${API_URL}/api/youtube/thumbnail/${track.videoId}`
-      : null,
+  ? `/api/youtube/thumbnail/${track.videoId}`
+  : null,
   }))
 );
     setIsYoutubeResultsVisible(true);
