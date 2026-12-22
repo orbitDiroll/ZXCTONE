@@ -4408,3 +4408,29 @@ box-shadow:
     padding-bottom: 165px;
   }
 }
+/* МОБИЛЬНАЯ ГРОМКОСТЬ */
+@media (max-width: 650px) {
+  .player {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .volume {
+    display: flex;
+    grid-column: 1;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .volume input {
+    flex: 1;
+    min-width: 0;
+    max-width: 180px;
+  }
+
+  .volume-value {
+    min-width: 35px;
+    text-align: right;
+  }
+}
