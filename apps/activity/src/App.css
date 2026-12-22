@@ -4434,3 +4434,28 @@ box-shadow:
     text-align: right;
   }
 }
+/* ОТОБРАЖЕНИЕ ТЕКСТА НА ТЕЛЕФОНЕ */
+@media (max-width: 650px) {
+  .now-playing-lyrics {
+    width: 100%;
+    height: 108px;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+
+  .now-playing-lyric {
+    width: 100%;
+    padding: 0 8px;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    line-height: 1.3;
+  }
+
+  .now-playing-lyric.waiting {
+    white-space: normal;
+    text-align: center;
+  }
+}
