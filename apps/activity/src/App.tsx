@@ -4479,12 +4479,35 @@ function cancelDeletePlaylist() {
 }
 
 
+
 type LyricLine = {
   time: number;
   text: string;
 };
 
 function parseSyncedLyrics(lyrics: string): LyricLine[] {
+  // Формат LRCLIB с временными метками в миллисекундах
+  try {
+    const data = JSON.parse(lyrics);
+
+    if (Array.isArray(data.lines)) {
+      return data.lines
+        .filter(
+          (line: any) =>
+            typeof line.start_ms === "number" &&
+            typeof line.text === "string"
+        )
+        .map((line: any) => ({
+          time: line.start_ms / 1000,
+          text: line.text.trim(),
+        }))
+        .sort((a: LyricLine, b: LyricLine) => a.time - b.time);
+    }
+  } catch {
+    // Если это не JSON, пробуем формат LRC ниже.
+  }
+
+  // Обычный формат LRC
   return lyrics
     .split("\n")
     .flatMap((line) => {
