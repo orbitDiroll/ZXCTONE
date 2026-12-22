@@ -1337,6 +1337,7 @@ console.log("Начинаем поиск обложки:", {
   }
 }
 
+
 async function searchLyrics(
   title: string,
   artist: string
@@ -1352,56 +1353,50 @@ async function searchLyrics(
     );
 
     if (exactResponse.ok) {
-      const exactResult = await exactResponse.json();
-      const exactLyrics =
-        exactResult.syncedLyrics || exactResult.plainLyrics;
+      const result = await exactResponse.json();
 
-      if (exactLyrics) return exactLyrics;
+      if (result.syncedLyrics) return result.syncedLyrics;
+      if (result.plainLyrics) return result.plainLyrics;
+
+      if (Array.isArray(result.lines)) {
+        return JSON.stringify(result);
+      }
     }
 
-    let results: any[] = [];
-
     const searchParams = new URLSearchParams({
-      track_name: title,
-      artist_name: artist,
+      q: `${title} ${artist}`,
     });
 
     const searchResponse = await fetch(
       `/lrclib/api/search?${searchParams}`
     );
 
-    if (searchResponse.ok) {
-      const data = await searchResponse.json();
-      if (Array.isArray(data)) results = data;
-    }
+    if (!searchResponse.ok) return null;
 
-    if (results.length === 0) {
-      const fallbackParams = new URLSearchParams({
-        q: `${title} ${artist}`,
-      });
+    const results = await searchResponse.json();
 
-      const fallbackResponse = await fetch(
-        `/lrclib/api/search?${fallbackParams}`
-      );
-
-      if (fallbackResponse.ok) {
-        const data = await fallbackResponse.json();
-        if (Array.isArray(data)) results = data;
-      }
-    }
+    if (!Array.isArray(results)) return null;
 
     const candidate = results.find(
-      (item: any) => item.syncedLyrics || item.plainLyrics
+      (item: any) =>
+        item.syncedLyrics ||
+        item.plainLyrics ||
+        (Array.isArray(item.lines) && item.lines.length > 0)
     );
 
     if (!candidate) return null;
 
-    return candidate.syncedLyrics || candidate.plainLyrics;
+    if (candidate.syncedLyrics) return candidate.syncedLyrics;
+    if (candidate.plainLyrics) return candidate.plainLyrics;
+
+    return JSON.stringify(candidate);
   } catch (error) {
     console.error("Ошибка автоматического поиска текста:", error);
     return null;
   }
 }
+
+
 
 async function findLyrics() {
   if (!activeTrack) return;
@@ -1417,14 +1412,24 @@ async function findLyrics() {
 
     if (lyrics) {
       setLyricsDraft(lyrics);
-      setLyricsMessage("Текст найден!");
+
+      setLyricsByTrack((previous) => ({
+        ...previous,
+        [activeTrack.id]: lyrics,
+      }));
+
+      setLyricsMessage("Текст найден и сохранён!");
     } else {
       setLyricsMessage("Текст песни не найден.");
     }
+  } catch (error) {
+    console.error("Ошибка поиска текста:", error);
+    setLyricsMessage("Не удалось загрузить текст.");
   } finally {
     setLyricsLoading(false);
   }
 }
+
 
 function saveLyrics() {
   if (!activeTrack) return;
