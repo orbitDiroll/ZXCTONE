@@ -564,6 +564,7 @@ React.useEffect(() => {
   const audioContextRef = React.useRef<AudioContext | null>(null);
 
   const analyserRef = React.useRef<AnalyserNode | null>(null);
+  const gainNodeRef = React.useRef<GainNode | null>(null);
 const objectUrlsRef = React.useRef<Set<string>>(new Set());
 
   const sourceRef =
@@ -648,6 +649,7 @@ const nextTrackRef = React.useRef<() => void>(() => {});
    AUDIO ANALYZER SETUP
 --------------------------------------- */
 
+
 React.useEffect(() => {
   const audio = audioRef.current;
 
@@ -656,23 +658,28 @@ React.useEffect(() => {
   try {
     const context = new AudioContext();
     const analyser = context.createAnalyser();
+    const gainNode = context.createGain();
 
     analyser.fftSize = 128;
     analyser.smoothingTimeConstant = 0.8;
 
     const source = context.createMediaElementSource(audio);
 
+    gainNode.gain.value = volume;
+
     sourceRef.current = source;
     audioContextRef.current = context;
     analyserRef.current = analyser;
+    gainNodeRef.current = gainNode;
 
     source.connect(analyser);
-    analyser.connect(context.destination);
-
+    analyser.connect(gainNode);
+    gainNode.connect(context.destination);
   } catch (error) {
     console.error("Audio analyzer error:", error);
   }
 }, []);
+
 
 React.useEffect(() => {
   if (audioCleanupTimerRef.current !== null) {
@@ -688,6 +695,8 @@ React.useEffect(() => {
 
       source?.disconnect();
       analyser?.disconnect();
+      gainNodeRef.current?.disconnect();
+      gainNodeRef.current = null;
 
       if (context && context.state !== "closed") {
         void context.close().catch((error) => {
@@ -958,13 +967,21 @@ if (track.coverImage) {
   }, [playlists]);
 
   React.useEffect(() => {
-  if (audioRef.current) {
+  if (gainNodeRef.current) {
+    gainNodeRef.current.gain.setTargetAtTime(
+      volume,
+      audioContextRef.current?.currentTime ?? 0,
+      0.015
+    );
+  } else if (audioRef.current) {
     audioRef.current.volume = volume;
   }
 
   if (youtubePlayerRef.current && youtubeReadyRef.current) {
     youtubePlayerRef.current.setVolume(volume * 100);
   }
+
+  localStorage.setItem(VOLUME_KEY, String(volume));
 }, [volume]);
 
 React.useEffect(() => {

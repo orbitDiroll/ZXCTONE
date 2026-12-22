@@ -2,6 +2,10 @@
 {
   "rewrites": [
     {
+      "source": "/lrclib/:path*",
+      "destination": "https://lrclib.net/:path*"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://zxctone.onrender.com/api/:path*"
     }
